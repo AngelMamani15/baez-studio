@@ -16,8 +16,6 @@ import {
   WhatsAppIcon,
 } from "../components/Icons.tsx"
 
-const BENEFITS_BANNER = "/images/beneficios-banner.png"
-
 function useNarrowScreen() {
   const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 720px)").matches)
 
@@ -116,11 +114,6 @@ export function HomePage() {
       ...(store.banner
         ? [{ src: store.banner, kind: "cover" as const, alt: `Portada de ${store.name}` }]
         : []),
-      {
-        src: BENEFITS_BANNER,
-        kind: "benefits",
-        alt: `Portada de ${store.name}`,
-      },
     ]
 
   const [slideIndex, setSlideIndex] = useState(0)
