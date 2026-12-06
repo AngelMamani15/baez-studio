@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from "react"
+import { useMemo, useState, type FormEvent } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import type { Product } from "../../domain/catalog/entities.ts"
 import { formatPen } from "../../domain/catalog/money.ts"
@@ -9,19 +9,19 @@ import {
   profitMarginPercent,
   recommendedSalePrice,
 } from "../../domain/catalog/profit.ts"
-import { extractColors, extractSizes, rebuildVariations, variantOptionKey } from "../../domain/catalog/variants.ts"
+import { extractColors, extractSizes, rebuildVariations, variantOptionKey, type OptionMedia } from "../../domain/catalog/variants.ts"
 import { container } from "../../infrastructure/composition/container.ts"
 import { useCatalog } from "../catalog/catalog-context.ts"
 import { AdminBarcodeScan } from "./AdminBarcodeScan.tsx"
+import { AdminOptionMedia } from "./AdminOptionMedia.tsx"
 import { showAdminError, showAdminSuccess } from "./admin-alerts.ts"
-
-const MAX_VIDEO_MB = 80
 
 type FormState = {
   name: string
   code: string
   description: string
   categoryId: string
+  brandId: string
   cost: string
   price: string
   promotionalPrice: string
@@ -37,6 +37,7 @@ function toForm(product: Product | null): FormState {
       code: "",
       description: "",
       categoryId: first?.id ?? "",
+      brandId: "",
       cost: "",
       price: "",
       promotionalPrice: "",
@@ -49,6 +50,7 @@ function toForm(product: Product | null): FormState {
     code: product.code ?? "",
     description: product.description ?? "",
     categoryId: product.categoryId ?? "",
+    brandId: product.brandId ?? "",
     cost: product.cost === null || product.cost === undefined ? "" : String(product.cost),
     price: String(product.price),
     promotionalPrice: product.promotionalPrice === null ? "" : String(product.promotionalPrice),
@@ -57,9 +59,29 @@ function toForm(product: Product | null): FormState {
   }
 }
 
-function uniqueGallery(product: Product | null) {
-  if (!product) return []
-  return [...new Set([product.image, ...product.gallery].filter((image): image is string => Boolean(image)))]
+function mediaFrom(product: Product | null): Record<string, OptionMedia> {
+  const media: Record<string, OptionMedia> = {}
+  if (!product) return media
+  for (const variant of product.variants) {
+    const key = variantOptionKey(variant.options)
+    const gallery = variant.gallery ?? []
+    if (variant.image || variant.video || gallery.length) {
+      media[key] = { image: variant.image, gallery, video: variant.video ?? null }
+      continue
+    }
+    const color = variant.options.find((option) => option.name === "Color")?.title
+    const colorOption = product.variations
+      .find((variation) => variation.name === "Color")
+      ?.options.find((option) => option.title === color)
+    if (colorOption && (colorOption.image || colorOption.video || colorOption.gallery.length)) {
+      media[key] = {
+        image: colorOption.image,
+        gallery: colorOption.gallery,
+        video: colorOption.video,
+      }
+    }
+  }
+  return media
 }
 
 function comboOptions(color: string | null, size: string | null) {
@@ -75,18 +97,14 @@ export function AdminProductFormPage() {
   const navigate = useNavigate()
   const existing = productId && productId !== "nuevo" ? container.getProductById(productId) : null
   const categories = container.listCategories()
+  const brands = container.listBrands()
   const [form, setForm] = useState<FormState>(() => toForm(existing))
   const [sizes, setSizes] = useState(() => extractSizes(existing?.variations ?? []))
   const [colors, setColors] = useState(() => extractColors(existing?.variations ?? []))
+  const [media, setMedia] = useState<Record<string, OptionMedia>>(() => mediaFrom(existing))
   const [saving, setSaving] = useState(false)
-  const [uploading, setUploading] = useState(0)
-  const [videoProgress, setVideoProgress] = useState<number | null>(null)
+  const [optionBusy, setOptionBusy] = useState(false)
   const [scanOpen, setScanOpen] = useState(false)
-  const [gallery, setGallery] = useState<string[]>(() => uniqueGallery(existing))
-  const [video, setVideo] = useState<string | null>(() => existing?.video ?? null)
-  const cameraInput = useRef<HTMLInputElement>(null)
-  const galleryInput = useRef<HTMLInputElement>(null)
-  const videoInput = useRef<HTMLInputElement>(null)
   const [stocks, setStocks] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {}
     for (const variant of existing?.variants ?? []) {
@@ -109,8 +127,9 @@ export function AdminProductFormPage() {
       colors.map((item) => item.trim()).filter(Boolean),
       existing?.variants ?? [],
       null,
+      media,
     )
-  }, [form.price, form.promotionalPrice, sizes, colors, existing, id])
+  }, [form.price, form.promotionalPrice, sizes, colors, existing, id, media])
 
   function patch(partial: Partial<FormState>) {
     setForm((current) => ({ ...current, ...partial }))
@@ -147,13 +166,32 @@ export function AdminProductFormPage() {
     })
   }
 
+  function remapMedia(kind: "Color" | "Tamaño", from: string, to: string) {
+    setMedia((current) => {
+      const previous = from.trim()
+      const nextName = to.trim()
+      if (!previous || previous === nextName) return current
+      const token = `${kind}:${previous}`
+      const replacement = `${kind}:${nextName}`
+      const next = { ...current }
+      for (const [key, value] of Object.entries(current)) {
+        if (!key.split("|").includes(token)) continue
+        delete next[key]
+        next[key.replace(token, replacement)] = value
+      }
+      return next
+    })
+  }
+
   function changeColor(index: number, value: string) {
     remapStocks("Color", colors[index], value)
+    remapMedia("Color", colors[index], value)
     setColors((current) => current.map((item, itemIndex) => (itemIndex === index ? value : item)))
   }
 
   function changeSize(index: number, value: string) {
     remapStocks("Tamaño", sizes[index], value)
+    remapMedia("Tamaño", sizes[index], value)
     setSizes((current) => current.map((item, itemIndex) => (itemIndex === index ? value : item)))
   }
 
@@ -172,46 +210,6 @@ export function AdminProductFormPage() {
     return sum + (Number.isFinite(amount) ? amount : 0)
   }, 0)
 
-  async function onUploadVideo(file: File | undefined) {
-    if (!file) return
-    if (file.size > MAX_VIDEO_MB * 1024 * 1024) {
-      await showAdminError("Archivo muy pesado", `Usa un video de ${MAX_VIDEO_MB} MB o menos.`)
-      return
-    }
-    setVideoProgress(0)
-    try {
-      const safeName = file.name.replace(/[^\w.-]+/g, "_").slice(0, 80) || "video.mp4"
-      const url = await container.storage.uploadFileWithProgress(
-        file,
-        `products/${id}/videos/${Date.now()}-${safeName}`,
-        (percent) => setVideoProgress(percent),
-      )
-      setVideo(url)
-      setVideoProgress(100)
-    } catch {
-      setVideoProgress(null)
-      await showAdminError("No se pudo subir el video", "Revisa Firebase Storage y el formato (MP4, WebM o MOV).")
-    }
-  }
-
-  async function onUpload(selected: File[]) {
-    if (!selected.length) return
-    setUploading(selected.length)
-    try {
-      const stamp = Date.now()
-      const urls = await Promise.all(
-        selected.map((file, index) =>
-          container.storage.uploadImage(file, `products/${id}/${stamp}-${index}-${file.name}`),
-        ),
-      )
-      setGallery((current) => [...current, ...urls])
-    } catch {
-      await showAdminError("No se pudieron subir las imágenes", "Revisa los archivos o los permisos de Storage.")
-    } finally {
-      setUploading(0)
-    }
-  }
-
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     const price = Number(form.price)
@@ -225,15 +223,17 @@ export function AdminProductFormPage() {
     }
     const promotionalPrice = form.promotionalPrice === "" ? null : Number(form.promotionalPrice)
     const cost = parseMoney(form.cost)
+    const cover = preview.variants.find((variant) => variant.image || variant.video || variant.gallery.length)
     const product: Product = {
       id,
       name: form.name.trim(),
       description: form.description.trim() || null,
       code: form.code.trim() || null,
       categoryId: form.categoryId || null,
-      image: gallery[0] ?? null,
-      gallery,
-      video,
+      brandId: form.brandId || null,
+      image: cover?.image ?? existing?.image ?? null,
+      gallery: cover?.gallery.length ? cover.gallery : (existing?.gallery ?? []),
+      video: cover?.video ?? existing?.video ?? null,
       price,
       promotionalPrice: promotionalPrice !== null && Number.isFinite(promotionalPrice) ? promotionalPrice : null,
       cost,
@@ -288,7 +288,7 @@ export function AdminProductFormPage() {
         <div>
           <p className="admin-kicker">Catálogo</p>
           <h1>{existing ? "Editar producto" : "Nuevo producto"}</h1>
-          <p>Agrega colores y tallas directo en la tabla, con el stock de cada combinación.</p>
+          <p>Elige la marca, arma colores y tallas, y carga la presentación, las fotos y el video de cada uno.</p>
         </div>
         <Link className="btn btn--outline" to="/admin/productos">
           Volver
@@ -325,7 +325,21 @@ export function AdminProductFormPage() {
               ))}
             </select>
           </label>
+          <label>
+            Marca
+            <select value={form.brandId} onChange={(event) => patch({ brandId: event.target.value })}>
+              <option value="">Sin marca</option>
+              {brands.map((brand) => (
+                <option key={brand.id} value={brand.id}>
+                  {brand.name}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
+        <p className="admin-form__hint">
+          Las marcas se crean en el menú Marcas. Si eliges una, se muestra en la ficha del producto.
+        </p>
         <label>
           Descripción
           <textarea value={form.description} onChange={(event) => patch({ description: event.target.value })} rows={4} />
@@ -386,110 +400,6 @@ export function AdminProductFormPage() {
           })()}
           onApply={(price) => patch({ price: String(price) })}
         />
-        <fieldset className="admin-gallery">
-          <legend>Fotos</legend>
-          <p className="admin-form__hint">Puedes subir varias. La primera es la principal en la tienda.</p>
-          <input
-            ref={cameraInput}
-            className="admin-gallery__file"
-            type="file"
-            accept="image/*"
-            capture="environment"
-            disabled={uploading > 0}
-            onChange={(event) => {
-              const selected = Array.from(event.target.files ?? [])
-              event.target.value = ""
-              void onUpload(selected)
-            }}
-          />
-          <input
-            ref={galleryInput}
-            className="admin-gallery__file"
-            type="file"
-            accept="image/*"
-            multiple
-            disabled={uploading > 0}
-            onChange={(event) => {
-              const selected = Array.from(event.target.files ?? [])
-              event.target.value = ""
-              void onUpload(selected)
-            }}
-          />
-          <div className="admin-gallery__pick">
-            <button type="button" className="btn btn--outline" disabled={uploading > 0} onClick={() => cameraInput.current?.click()}>
-              Tomar foto
-            </button>
-            <button type="button" className="btn btn--outline" disabled={uploading > 0} onClick={() => galleryInput.current?.click()}>
-              Elegir fotos
-            </button>
-          </div>
-          {uploading > 0 && <p className="admin-form__hint">Subiendo {uploading} fotos…</p>}
-          {gallery.length > 0 && (
-            <ul className="admin-gallery__list">
-              {gallery.map((image, index) => (
-                <li key={image}>
-                  <img src={image} alt="" />
-                  {index === 0 && <em>Principal</em>}
-                  <div>
-                    {index > 0 && (
-                      <button type="button" onClick={() => setGallery((current) => [image, ...current.filter((item) => item !== image)])}>
-                        Principal
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="is-danger"
-                      onClick={() => setGallery((current) => current.filter((item) => item !== image))}
-                    >
-                      Quitar
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </fieldset>
-
-        <fieldset className="admin-gallery">
-          <legend>Video</legend>
-          <p className="admin-form__hint">
-            El archivo se guarda en Firebase Storage. Pulsa Guardar para publicarlo en la tienda. Máximo {MAX_VIDEO_MB} MB (MP4, WebM o MOV).
-          </p>
-          <input
-            ref={videoInput}
-            className="admin-gallery__file"
-            type="file"
-            accept="video/mp4,video/webm,video/quicktime"
-            disabled={videoProgress !== null && videoProgress < 100}
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ""
-              void onUploadVideo(file)
-            }}
-          />
-          <div className="admin-gallery__pick">
-            <button
-              type="button"
-              className="btn btn--outline"
-              disabled={videoProgress !== null && videoProgress < 100}
-              onClick={() => videoInput.current?.click()}
-            >
-              {video ? "Cambiar video" : "Subir video"}
-            </button>
-            {video ? (
-              <button type="button" className="btn btn--outline" onClick={() => setVideo(null)}>
-                Quitar video
-              </button>
-            ) : null}
-          </div>
-          {videoProgress !== null && videoProgress < 100 ? (
-            <p className="admin-form__hint">Subiendo video {videoProgress}%</p>
-          ) : null}
-          {video ? (
-            <video className="admin-product-video" src={video} controls playsInline preload="metadata" />
-          ) : null}
-        </fieldset>
-
         <section className="admin-stock-matrix">
           <header>
             <div>
@@ -610,6 +520,15 @@ export function AdminProductFormPage() {
           </div>
         </section>
 
+        <AdminOptionMedia
+          colors={namedColors}
+          sizes={namedSizes}
+          media={media}
+          productId={id}
+          onChange={(key, next) => setMedia((current) => ({ ...current, [key]: next }))}
+          onBusy={setOptionBusy}
+        />
+
         <label className={`admin-pin${form.pin ? " is-on" : ""}`}>
           <span className="admin-pin__icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -629,7 +548,7 @@ export function AdminProductFormPage() {
           <span className="admin-pin__switch" aria-hidden="true" />
         </label>
 
-        <button className="btn" type="submit" disabled={saving || (videoProgress !== null && videoProgress < 100)}>
+        <button className="btn" type="submit" disabled={saving || optionBusy}>
           {saving ? "Guardando…" : "Guardar producto"}
         </button>
       </form>

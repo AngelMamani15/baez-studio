@@ -3,17 +3,17 @@ import { getAuth, GoogleAuthProvider } from "firebase/auth"
 import { getFirestore } from "firebase/firestore"
 import { getStorage } from "firebase/storage"
 
+// Configuración pública del SDK web. El acceso real lo deciden las reglas de Firestore y Storage.
 export const firebaseConfig = {
-  apiKey: "AIzaSyD4kBkS848vFP4K0Fbo2yyG9j1VB77b2Qc",
-  authDomain: "nana-store-8b0ab.firebaseapp.com",
-  projectId: "nana-store-8b0ab",
-  storageBucket: "nana-store-8b0ab.firebasestorage.app",
-  messagingSenderId: "194400153115",
-  appId: "1:194400153115:web:fb48ed1a91854b74c612be",
+  apiKey: "AIzaSyCWt_vLX68UH9WSAfdK3GBiN4EIY3MIIrc",
+  authDomain: "daily-store-e814f.firebaseapp.com",
+  projectId: "daily-store-e814f",
+  storageBucket: "daily-store-e814f.firebasestorage.app",
+  messagingSenderId: "1015952285026",
+  appId: "1:1015952285026:web:5149c1895363becc59e03b",
 }
 
-// Inicialización singleton
-export const firebaseApp = !getApps().length ? initializeApp(firebaseConfig) : getApp()
+export const firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig)
 export const firebaseAuth = getAuth(firebaseApp)
 export const firebaseDb = getFirestore(firebaseApp)
 export const firebaseStorage = getStorage(firebaseApp)

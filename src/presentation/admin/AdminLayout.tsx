@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { NavLink, Outlet, useNavigate } from "react-router-dom"
-import { container } from "../../infrastructure/composition/container.ts"
+import brandLogo from "../../assets/logo.svg"
 import { useAuth } from "../auth/auth-context.ts"
 import { useCatalog } from "../catalog/catalog-context.ts"
 import { useAdminGuard } from "./useAdminGuard.ts"
@@ -20,11 +20,13 @@ const MENU: { to: string; label: string; icon: string; end?: boolean }[] = [
   { to: "/admin", label: "Inicio", end: true, icon: "home" },
   { to: "/admin/productos", label: "Productos", icon: "shirt" },
   { to: "/admin/categorias", label: "Categorías", icon: "grid" },
+  { to: "/admin/marcas", label: "Marcas", icon: "badge" },
   { to: "/admin/inventario", label: "Inventario", icon: "box" },
   { to: "/admin/ofertas", label: "Ofertas", icon: "tag" },
   { to: "/admin/pedidos", label: "Pedidos", icon: "clipboard" },
   { to: "/admin/usuarios", label: "Usuarios", icon: "users" },
   { to: "/admin/videos", label: "Videos", icon: "video" },
+  { to: "/admin/portada", label: "Portada", icon: "image" },
   { to: "/admin/tienda", label: "Tienda", icon: "store" },
 ]
 
@@ -51,7 +53,6 @@ export function AdminLayout() {
   const { customer, loading, isAdmin, isDev } = useAdminGuard()
   const { logout } = useAuth()
   const navigate = useNavigate()
-  const store = container.getStore()
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [theme, setTheme] = useState<AdminTheme>(readTheme)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -121,9 +122,9 @@ export function AdminLayout() {
       />
       <aside className="admin-nav" id="admin-nav">
         <div className="admin-nav__brand">
-          <img src={store.logo} alt="" />
+          <img src={brandLogo} alt="Báez Studio" />
           <div className="admin-nav__brand-copy">
-            <strong>Daily Store</strong>
+            <strong>Báez Studio</strong>
             <span>{isDev ? "Desarrollador" : "Administrador"}</span>
           </div>
           <button
@@ -189,8 +190,8 @@ export function AdminLayout() {
             <NavGlyph name="menu" />
           </button>
           <div className="admin-topbar__brand">
-            <img src={store.logo} alt="" />
-            <strong>Daily Store</strong>
+            <img src={brandLogo} alt="Báez Studio" />
+            <strong>Báez Studio</strong>
           </div>
         </header>
         <Outlet context={{ theme, themeLabel, toggleTheme } satisfies AdminShellContext} />
@@ -214,6 +215,12 @@ function NavGlyph({ name }: { name: string }) {
         <rect x="14" y="3" width="7" height="7" rx="1.2" />
         <rect x="3" y="14" width="7" height="7" rx="1.2" />
         <rect x="14" y="14" width="7" height="7" rx="1.2" />
+      </>
+    ),
+    badge: (
+      <>
+        <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
+        <path d="m9 12 2 2 4-4" />
       </>
     ),
     box: (
@@ -247,6 +254,13 @@ function NavGlyph({ name }: { name: string }) {
       <>
         <rect x="2" y="6" width="14" height="12" rx="2" />
         <path d="m16 10 6-3v10l-6-3z" />
+      </>
+    ),
+    image: (
+      <>
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <circle cx="8.5" cy="8.5" r="1.5" />
+        <path d="m21 15-5-5L5 21" />
       </>
     ),
     store: (

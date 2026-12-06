@@ -90,7 +90,7 @@ class NanaHomePage extends StatelessWidget {
         label: 'Videos',
         hint: 'Portada y reels',
         icon: Icons.videocam_rounded,
-        color: const Color(0xFFE11D74),
+        color: const Color(0xFF9F1239),
         onTap: () => NanaSectionPage.open(context, title: 'Videos', body: const NanaVideosPage()),
       ),
       _HomeTile(
@@ -111,19 +111,9 @@ class NanaHomePage extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),
                 decoration: BoxDecoration(
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(26),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFFF7AB8), NanaColors.pinkDark],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: NanaColors.pinkDark.withValues(alpha: 0.28),
-                      blurRadius: 24,
-                      offset: const Offset(0, 12),
-                    ),
-                  ],
+                  border: Border.all(color: NanaColors.line),
                 ),
                 child: Row(
                   children: [
@@ -156,28 +146,28 @@ class NanaHomePage extends StatelessWidget {
                             style: const TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                              color: NanaColors.ink,
                               letterSpacing: -0.4,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             _today(),
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontWeight: FontWeight.w600,
-                              color: Colors.white.withValues(alpha: 0.88),
+                              color: NanaColors.muted,
                             ),
                           ),
                           const SizedBox(height: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.18),
+                              color: NanaColors.soft,
                               borderRadius: BorderRadius.circular(99),
                             ),
                             child: Text(
                               user.role,
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11),
+                              style: const TextStyle(color: NanaColors.pinkDark, fontWeight: FontWeight.w800, fontSize: 11),
                             ),
                           ),
                         ],
@@ -186,7 +176,7 @@ class NanaHomePage extends StatelessWidget {
                     IconButton(
                       tooltip: 'Salir',
                       onPressed: session.logout,
-                      icon: const Icon(Icons.logout_rounded, color: Colors.white),
+                      icon: const Icon(Icons.logout_rounded, color: NanaColors.ink),
                     ),
                   ],
                 ),

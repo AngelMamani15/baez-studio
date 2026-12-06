@@ -2,17 +2,17 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDocs,
   onSnapshot,
   setDoc,
   updateDoc,
   writeBatch,
   type Unsubscribe,
 } from "firebase/firestore"
-import type { Category, Product, StoreProfile, StoreVideoKey, StoreVideoSlot } from "../../domain/catalog/entities.ts"
-import { normalizeProductCost } from "../../domain/catalog/profit.ts"
+import type { Brand, Category, Product, StoreProfile, StoreVideoKey, StoreVideoSlot } from "../../domain/catalog/entities.ts"
+import { normalizeBrand, normalizeCatalogProduct } from "../../domain/catalog/product-record.ts"
 import { normalizeStoreProfile } from "../../domain/catalog/store-media.ts"
 import type {
+  BrandRepository,
   CatalogWriter,
   CategoryRepository,
   ProductRepository,
@@ -27,16 +27,18 @@ function clean<T>(value: T): T {
 }
 
 export class FirestoreCatalogRepository
-  implements StoreRepository, CategoryRepository, ProductRepository, CatalogWriter
+  implements StoreRepository, CategoryRepository, BrandRepository, ProductRepository, CatalogWriter
 {
   #store!: StoreProfile
   #categories: Category[] = []
+  #brands: Brand[] = []
   #products: Product[] = []
   #productsById = new Map<string, Product>()
   #categoriesBySlug = new Map<string, Category>()
   #listeners = new Set<() => void>()
   #unsubs: Unsubscribe[] = []
   #hydrated = false
+  #seeded = false
   #seed: CatalogSnapshot
   #storage: FirebaseStorageService
   #mediaSeq = 0
@@ -56,8 +58,6 @@ export class FirestoreCatalogRepository
     if (this.#hydrated) return
     this.#hydrated = true
     try {
-      const productsSnap = await getDocs(collection(firebaseDb, "catalog_products"))
-      if (productsSnap.empty) await this.#seedRemote()
       this.#listen()
     } catch (error) {
       this.#hydrated = false
@@ -75,6 +75,10 @@ export class FirestoreCatalogRepository
 
   findCategoryBySlug(slug: string): Category | null {
     return this.#categoriesBySlug.get(slug) ?? null
+  }
+
+  listBrands(): Brand[] {
+    return this.#brands
   }
 
   listProducts(): Product[] {
@@ -124,6 +128,22 @@ export class FirestoreCatalogRepository
     })
   }
 
+  async saveBrand(brand: Brand): Promise<void> {
+    const next = normalizeBrand(brand)
+    if (!next) return
+    await setDoc(doc(firebaseDb, "catalog_brands", next.id), clean(next))
+    this.#brands = [...this.#brands.filter((item) => item.id !== next.id), next].sort(
+      (left, right) => left.order - right.order || left.name.localeCompare(right.name, "es"),
+    )
+    this.#notify()
+  }
+
+  async deleteBrand(id: string): Promise<void> {
+    await deleteDoc(doc(firebaseDb, "catalog_brands", id))
+    this.#brands = this.#brands.filter((item) => item.id !== id)
+    this.#notify()
+  }
+
   async saveProduct(product: Product): Promise<void> {
     await setDoc(doc(firebaseDb, "catalog_products", product.id), clean(product))
     this.#apply({
@@ -168,6 +188,7 @@ export class FirestoreCatalogRepository
         const profile = normalizeStoreProfile(snapshot.data() as StoreProfile)
         this.#store = profile
         this.#notify()
+        if (!needsMediaFallback(profile)) return
         void this.#storage.fillMissingStoreMedia(profile).then((filled) => {
           if (seq !== this.#mediaSeq) return
           this.#store = filled
@@ -178,8 +199,22 @@ export class FirestoreCatalogRepository
         const categories = snapshot.docs.map((item) => item.data() as Category)
         this.#apply({ store: this.#store, categories, products: this.#products })
       }),
+      onSnapshot(collection(firebaseDb, "catalog_brands"), (snapshot) => {
+        this.#brands = snapshot.docs
+          .map((item) => normalizeBrand(item.data()))
+          .filter((item): item is Brand => item !== null)
+          .sort((left, right) => left.order - right.order || left.name.localeCompare(right.name, "es"))
+        this.#notify()
+      }),
       onSnapshot(collection(firebaseDb, "catalog_products"), (snapshot) => {
-        const products = snapshot.docs.map((item) => normalizeProductCost(item.data() as Product))
+        if (snapshot.empty && !this.#seeded) {
+          this.#seeded = true
+          void this.#seedRemote().catch((error) => {
+            console.error("No se pudo inicializar el catálogo en Firebase:", error)
+          })
+          return
+        }
+        const products = snapshot.docs.map((item) => normalizeCatalogProduct(item.data() as Product))
         this.#apply({ store: this.#store, categories: this.#categories, products })
       }),
     ]
@@ -189,7 +224,7 @@ export class FirestoreCatalogRepository
     this.#store = normalizeStoreProfile(snapshot.store)
     this.#categories = [...snapshot.categories].sort((left, right) => left.order - right.order)
     this.#products = [...snapshot.products]
-      .map((product) => normalizeProductCost(product))
+      .map((product) => normalizeCatalogProduct(product))
       .sort((left, right) => left.rank - right.rank)
     this.#productsById = new Map(this.#products.map((product) => [product.id, product]))
     this.#categoriesBySlug = new Map(this.#categories.map((category) => [category.slug, category]))
@@ -199,6 +234,16 @@ export class FirestoreCatalogRepository
   #notify(): void {
     this.#listeners.forEach((listener) => listener())
   }
+}
+
+function isMissingOrLegacyUrl(url: string) {
+  if (!url.trim()) return true
+  return url.includes("kyte-7c484") || url.includes("images-cdn.kyte.site")
+}
+
+function needsMediaFallback(profile: StoreProfile) {
+  if (isMissingOrLegacyUrl(profile.banner) || isMissingOrLegacyUrl(profile.logo)) return true
+  return Object.values(profile.videos).some((slot) => slot.enabled && !slot.url)
 }
 
 function chunks<T>(items: T[], size: number): T[][] {

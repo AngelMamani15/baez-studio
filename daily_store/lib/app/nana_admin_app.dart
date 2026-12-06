@@ -70,7 +70,7 @@ class _NanaAdminAppState extends State<NanaAdminApp> {
       controller: _session,
       child: MaterialApp(
         navigatorKey: NanaNavigator.key,
-        title: 'Daily Store',
+        title: 'Báez Studio',
         debugShowCheckedModeBanner: false,
         theme: NanaTheme.light,
         home: _firebaseReady

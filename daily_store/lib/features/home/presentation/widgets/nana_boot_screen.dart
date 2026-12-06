@@ -15,18 +15,8 @@ class NanaBootScreen extends StatelessWidget {
     final value = progress > 0 && progress < 100 ? progress / 100 : null;
     return Scaffold(
       backgroundColor: NanaColors.cream,
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [NanaColors.cream, NanaColors.soft, NanaColors.line],
-          ),
-        ),
-        child: Stack(
+      body: Stack(
           children: [
-            const Positioned(top: -60, right: -40, child: _GlowBlob(size: 220, opacity: 0.35)),
-            const Positioned(bottom: 80, left: -70, child: _GlowBlob(size: 260, opacity: 0.28)),
             SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(28, 24, 28, 20),
@@ -42,9 +32,9 @@ class NanaBootScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(32),
                         boxShadow: [
                           BoxShadow(
-                            color: NanaColors.pinkDark.withValues(alpha: 0.22),
-                            blurRadius: 28,
-                            offset: const Offset(0, 12),
+                            color: Colors.black.withValues(alpha: 0.06),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
                           ),
                         ],
                       ),
@@ -59,7 +49,7 @@ class NanaBootScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 22),
                     const Text(
-                      'Daily Store',
+                      'Báez Studio',
                       style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.w800,
@@ -115,7 +105,7 @@ class NanaBootScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        value == null ? 'Abriendo Daily Store…' : 'Cargando ${progress.clamp(0, 99)}%',
+                        value == null ? 'Abriendo Báez Studio…' : 'Cargando ${progress.clamp(0, 99)}%',
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -139,28 +129,6 @@ class NanaBootScreen extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _GlowBlob extends StatelessWidget {
-  const _GlowBlob({required this.size, required this.opacity});
-
-  final double size;
-  final double opacity;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: NanaColors.pink.withValues(alpha: opacity),
-        ),
-      ),
     );
   }
 }

@@ -66,7 +66,7 @@ function userToCustomer(user: User, role: UserRole = "cliente"): Customer {
   const finalRole = user.email?.toLowerCase() === SUPERADMIN_EMAIL.toLowerCase() ? "desarrollador" : role
   return {
     id: user.uid,
-    name: user.displayName || user.email?.split("@")[0] || "Cliente Daily Store",
+    name: user.displayName || user.email?.split("@")[0] || "Cliente Báez Studio",
     email: user.email || "",
     role: finalRole,
   }

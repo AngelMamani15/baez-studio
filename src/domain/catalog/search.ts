@@ -1,8 +1,8 @@
 import type { Product } from "./entities.ts"
-import { summarizePrice } from "./pricing.ts"
+import { discountPercent, summarizePrice } from "./pricing.ts"
 import { productStock } from "./stock.ts"
 
-export type ProductSort = "relevance" | "az" | "za" | "price-asc" | "price-desc" | "newest"
+export type ProductSort = "relevance" | "az" | "za" | "price-asc" | "price-desc" | "newest" | "discount"
 
 export function fold(value: string): string {
   return value
@@ -39,6 +39,10 @@ export function sortProducts(products: Product[], sort: ProductSort): Product[] 
     return Number.isFinite(stamp) ? stamp : 0
   }
   const byDate = (left: Product, right: Product) => createdTime(right) - createdTime(left)
+  const discountOf = (product: Product) => {
+    const price = summarizePrice(product)
+    return discountPercent(price.amount, price.compareAt) ?? 0
+  }
 
   switch (sort) {
     case "az":
@@ -51,6 +55,10 @@ export function sortProducts(products: Product[], sort: ProductSort): Product[] 
       return copy.sort((left, right) => byPin(left, right) || byPrice(right, left))
     case "newest":
       return copy.sort((left, right) => byPin(left, right) || byDate(left, right))
+    case "discount":
+      return copy.sort(
+        (left, right) => byPin(left, right) || discountOf(right) - discountOf(left) || byPrice(right, left),
+      )
     case "relevance":
       return copy.sort(
         (left, right) => byPin(left, right) || byDate(left, right) || left.rank - right.rank,

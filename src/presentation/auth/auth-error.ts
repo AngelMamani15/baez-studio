@@ -13,7 +13,7 @@ export function authErrorMessage(error: AuthFailure): string {
     case "invalid-credentials":
       return "Correo o contraseña incorrectos."
     case "unauthorized-domain":
-      return "Agrega el dominio de Daily Store en Firebase Authentication → Settings → Authorized domains (sin https)."
+      return "Agrega el dominio de Báez Studio en Firebase Authentication → Settings → Authorized domains (sin https)."
     case "redirect-pending":
       return "Te estamos llevando a Google…"
   }

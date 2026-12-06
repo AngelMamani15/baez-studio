@@ -1,4 +1,4 @@
-import type { Category, Product, StoreProfile, StoreVideoKey, StoreVideoSlot } from "../../domain/catalog/entities.ts"
+import type { Brand, Category, Product, StoreProfile, StoreVideoKey, StoreVideoSlot } from "../../domain/catalog/entities.ts"
 import type { CatalogWriter, ProductRepository } from "../../domain/catalog/ports.ts"
 
 type ProductMediaStorage = {
@@ -13,8 +13,10 @@ export function productMediaUrls(product: Product): string[] {
         product.image,
         product.video,
         ...product.gallery,
-        ...product.variants.map((variant) => variant.image),
-        ...product.variations.flatMap((variation) => variation.options.map((option) => option.image)),
+        ...product.variants.flatMap((variant) => [variant.image, variant.video, ...(variant.gallery ?? [])]),
+        ...product.variations.flatMap((variation) =>
+          variation.options.flatMap((option) => [option.image, option.video, ...option.gallery]),
+        ),
       ].filter((image): image is string => Boolean(image)),
     ),
   ]
@@ -38,6 +40,14 @@ export function saveCatalogCategory(writer: CatalogWriter, category: Category): 
 
 export function removeCatalogCategory(writer: CatalogWriter, id: string): Promise<void> {
   return writer.deleteCategory(id)
+}
+
+export function saveCatalogBrand(writer: CatalogWriter, brand: Brand): Promise<void> {
+  return writer.saveBrand(brand)
+}
+
+export function removeCatalogBrand(writer: CatalogWriter, id: string): Promise<void> {
+  return writer.deleteBrand(id)
 }
 
 export async function saveCatalogProduct(

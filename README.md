@@ -1,11 +1,12 @@
-# Daily Store
+# Báez Studio
 
-Tienda pública (web) y panel administrativo nativo (Flutter). Copia de partida a partir de NaNa, con nombre, paquete de Android y claves del navegador propios.
+Tienda pública (web) y panel administrativo web + móvil (Flutter).
 
-- **Web:** catálogo, carrito y admin en el navegador (`npm run dev`)
+- **Web:** catálogo, carrito, marcas, subcategorías y panel `/admin` (`npm run dev`)
+- **Despliegue web (Vercel):** proyecto `baez-studio` (`baez-studio.vercel.app`) con rewrites SPA y proxy de Auth en `vercel.json`
 - **Admin móvil/tablet:** app Flutter en `daily_store/`
-- **Datos:** sigue apuntando al Firebase de NaNa (`nana-store-8b0ab`). Crea un proyecto Firebase nuevo antes de vender, y reemplaza `src/infrastructure/firebase/firebase.ts`, `daily_store/lib/core/constants/nana_firebase.dart`, `vercel.json` y `daily_store/android/app/google-services.json`.
-- **Android:** el paquete es `pe.dailystore.admin`, así que se instala al lado de NaNa Admin. Hay que registrar ese paquete en el Firebase nuevo y volver a descargar `google-services.json`.
+- **Datos web:** Firestore, Storage y Auth del proyecto Firebase `daily-store-e814f`, inicializados en `src/infrastructure/firebase/firebase.ts`.
+- **Google Sign-In en Vercel:** recuerda agregar `baez-studio.vercel.app` (y tu dominio propio si usas uno) en Firebase Console → Authentication → Settings → Authorized domains.
 
 ## Requisitos
 

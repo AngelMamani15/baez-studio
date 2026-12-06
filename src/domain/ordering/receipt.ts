@@ -98,7 +98,7 @@ export function buildReceiptTicket(store: StoreProfile, input: {
   discountValue?: number
 }): ReceiptTicket {
   return {
-    storeName: store.name.trim() || "Daily Store",
+    storeName: store.name.trim() || "Báez Studio",
     storeLogo: store.logo.trim(),
     storeAddress: store.address.trim(),
     storePhone: store.whatsapp.trim() || store.phone.trim(),

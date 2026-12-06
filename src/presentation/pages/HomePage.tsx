@@ -1,17 +1,16 @@
-import { Fragment, useEffect, useRef, useState, type RefObject } from "react"
+import { useEffect, useRef, useState, type MouseEvent, type TouchEvent } from "react"
 import { Link } from "react-router-dom"
+import bannerVideo from "../../assets/30703-383980330.mp4"
 import { container } from "../../infrastructure/composition/container.ts"
 import { useCart } from "../cart/cart-context.ts"
 import { useCatalog } from "../catalog/catalog-context.ts"
+import { slugify } from "../../domain/catalog/slug.ts"
 import { normalizeStoreProfile } from "../../domain/catalog/store-media.ts"
 import { ProductCarousel } from "../components/ProductCarousel.tsx"
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
-  PauseIcon,
-  PlayIcon,
-  SparklesIcon,
   VolumeIcon,
   VolumeMuteIcon,
   WhatsAppIcon,
@@ -19,53 +18,131 @@ import {
 
 const BENEFITS_BANNER = "/images/beneficios-banner.png"
 
+function useNarrowScreen() {
+  const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 720px)").matches)
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 720px)")
+    const sync = () => setNarrow(media.matches)
+    media.addEventListener("change", sync)
+    return () => media.removeEventListener("change", sync)
+  }, [])
+
+  return narrow
+}
+
+
 type HeroSlide = {
   src: string
-  kind: "cover" | "benefits"
+  kind: "video" | "cover" | "benefits"
   alt: string
+}
+
+function CategoryRow({
+  label,
+  items,
+  className,
+}: {
+  label: string
+  items: { name: string; href: string; src: string }[]
+  className?: string
+}) {
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [page, setPage] = useState(0)
+
+  return (
+    <section className={className ? `home-cats ${className}` : "home-cats"} aria-label={label}>
+      <div
+        className="home-cats__row"
+        ref={rowRef}
+        onScroll={(event) => {
+          const node = event.currentTarget
+          const next = Math.round(node.scrollLeft / Math.max(node.clientWidth, 1))
+          setPage(next > 1 ? 1 : next)
+        }}
+      >
+        {items.map((item) => (
+          <Link key={item.name} className="home-cats__item" to={item.href}>
+            <img src={item.src} alt={item.name} />
+            <span className="home-cats__name">{item.name}</span>
+            <span className="home-cats__more">VER MÁS</span>
+          </Link>
+        ))}
+      </div>
+      <div className="home-cats__dots" role="tablist" aria-label={label}>
+        {[0, 1].map((index) => (
+          <button
+            key={index}
+            type="button"
+            role="tab"
+            aria-selected={page === index}
+            aria-label={`${index + 1} de 2`}
+            className={page === index ? "home-cats__dot is-active" : "home-cats__dot"}
+            onClick={() => {
+              const node = rowRef.current
+              if (!node) return
+              node.scrollTo({ left: index * node.clientWidth, behavior: "smooth" })
+            }}
+          />
+        ))}
+      </div>
+    </section>
+  )
 }
 
 export function HomePage() {
   useCatalog()
   const cart = useCart()
   const store = normalizeStoreProfile(container.getStore())
+  const home = store.home
+  const narrow = useNarrowScreen()
   const sections = container.getHomeSections()
   const videos = store.videos
-  const heroSrc = videos.hero.url
-  const showcaseSrc = videos.showcase.url
   const storySrc = videos.story.url
 
-  const slides: HeroSlide[] = [
-    ...(store.banner
-      ? [{ src: store.banner, kind: "cover" as const, alt: `Portada de ${store.name}` }]
-      : []),
-    {
-      src: BENEFITS_BANNER,
-      kind: "benefits",
-      alt: "Beneficios: envío gratis desde S/150, envío nacional y compra segura",
-    },
-  ]
+  const remoteHero = home.heroSlides.filter((slide) => slide.src.trim())
+  const slides: HeroSlide[] = remoteHero.length
+    ? remoteHero.map((slide) => ({
+      src: narrow && slide.mobileSrc.trim() && slide.kind !== "video" ? slide.mobileSrc : slide.src,
+      kind: slide.kind === "video" ? "video" : slide.fit === "contain" ? "benefits" : "cover",
+      alt: slide.alt.trim() || `Campaña de ${store.name}`,
+    }))
+    : [
+      {
+        src: bannerVideo,
+        kind: "video",
+        alt: `Campaña de ${store.name}`,
+      },
+      ...(store.banner
+        ? [{ src: store.banner, kind: "cover" as const, alt: `Portada de ${store.name}` }]
+        : []),
+      {
+        src: BENEFITS_BANNER,
+        kind: "benefits",
+        alt: `Portada de ${store.name}`,
+      },
+    ]
 
   const [slideIndex, setSlideIndex] = useState(0)
-  const [heroMuted, setHeroMuted] = useState(true)
-  const [heroPlaying, setHeroPlaying] = useState(true)
-  const [showcaseMuted, setShowcaseMuted] = useState(true)
-  const [showcasePlaying, setShowcasePlaying] = useState(true)
   const [storyOpen, setStoryOpen] = useState(false)
   const [storyMuted, setStoryMuted] = useState(false)
+  const [topTab, setTopTab] = useState<"el" | "ella">("ella")
+  const [collectionIndex, setCollectionIndex] = useState(0)
 
-  const showHero = videos.hero.enabled && Boolean(heroSrc)
-  const showShowcase = videos.showcase.enabled && Boolean(showcaseSrc)
   const showStory = videos.story.enabled && Boolean(storySrc)
 
-  const heroVideoRef = useRef<HTMLVideoElement>(null)
-  const showcaseVideoRef = useRef<HTMLVideoElement>(null)
+  const bannerVideoRef = useRef<HTMLVideoElement>(null)
   const storyVideoRef = useRef<HTMLVideoElement>(null)
   const touchStartX = useRef<number | null>(null)
+  const collectionTouchX = useRef<number | null>(null)
+  const collectionSwiped = useRef(false)
   const pauseAutoplay = useRef(false)
+  const restartingBanner = useRef(false)
 
   const currentSlide = slides[slideIndex] ?? slides[0]
-  const showCoverCopy = currentSlide?.kind === "cover"
+  const isVideoSlide = currentSlide?.kind === "video"
+  const slidesRef = useRef(slides)
+  slidesRef.current = slides
 
   const whatsappHref = `https://wa.me/${store.whatsapp}?text=${encodeURIComponent(
     `Hola ${store.name}, quiero hacer un pedido.`,
@@ -77,138 +154,80 @@ export function HomePage() {
     setSlideIndex((next + total) % total)
   }
 
-  function togglePlay(ref: RefObject<HTMLVideoElement | null>, setPlaying: (value: boolean) => void) {
-    const node = ref.current
-    if (!node) return
-    if (node.paused) {
-      void node.play()
-      setPlaying(true)
-      return
-    }
-    node.pause()
-    setPlaying(false)
+  function goCollection(next: number) {
+    const total = home.collections.length || 1
+    setCollectionIndex((next + total) % total)
   }
 
-  function scrollToCatalog() {
-    document.getElementById("colecciones")?.scrollIntoView({ behavior: "smooth" })
+  function onCollectionTouchStart(event: TouchEvent) {
+    collectionTouchX.current = event.touches[0]?.clientX ?? null
+    collectionSwiped.current = false
   }
+
+  function onCollectionTouchEnd(event: TouchEvent) {
+    const start = collectionTouchX.current
+    collectionTouchX.current = null
+    if (start == null) return
+    const delta = event.changedTouches[0].clientX - start
+    if (Math.abs(delta) < 40) return
+    collectionSwiped.current = true
+    goCollection(collectionIndex + (delta < 0 ? 1 : -1))
+  }
+
+  function onCollectionClick(event: MouseEvent) {
+    if (!collectionSwiped.current) return
+    event.preventDefault()
+    collectionSwiped.current = false
+  }
+
+  useEffect(() => {
+    const node = bannerVideoRef.current
+    if (!node) return
+    if (!isVideoSlide) {
+      node.pause()
+      return
+    }
+    node.muted = true
+    let cancelled = false
+    const play = () => {
+      if (cancelled) return
+      restartingBanner.current = false
+      void node.play().catch(() => undefined)
+    }
+    if (node.ended || node.currentTime > 0.05) {
+      restartingBanner.current = true
+      const onSeeked = () => {
+        node.removeEventListener("seeked", onSeeked)
+        play()
+      }
+      node.addEventListener("seeked", onSeeked)
+      node.currentTime = 0
+    } else {
+      play()
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [isVideoSlide])
 
   useEffect(() => {
     if (slides.length < 2) return
     const timer = window.setInterval(() => {
       if (pauseAutoplay.current) return
-      setSlideIndex((current) => (current + 1) % slides.length)
+      setSlideIndex((current) => {
+        const list = slidesRef.current
+        if (list[current]?.kind === "video") return current
+        return (current + 1) % list.length
+      })
     }, 7000)
     return () => window.clearInterval(timer)
   }, [slides.length])
 
-  const catalog = sections.map((section) => (
-    <section key={section.category.id} className="home-section" id={section.category.slug}>
-      <header>
-        <h2>{section.category.name}</h2>
-        <Link to={`/c/${section.category.slug}`}>Ver todo ({section.total})</Link>
-      </header>
-      <ProductCarousel products={section.products} />
-      <Link className="see-all" to={`/c/${section.category.slug}`}>
-        Ver todo de {section.category.name}
-      </Link>
-    </section>
-  ))
-
-  const campaignBlock = showHero ? (
-    <section className="campaign-band" id="campana" aria-label="Campaña en video">
-      <div className="campaign-band__copy">
-        <span className="hero-split__badge">
-          <SparklesIcon />
-          {videos.hero.title || "Nueva colección"}
-        </span>
-        <h2>La temporada, en movimiento</h2>
-        <p>
-          {videos.hero.description ||
-            "Mira las prendas en uso: texturas, caídas y colores reales de la tienda en Puerto Maldonado."}
-        </p>
-        <a className="btn btn--whatsapp" href={whatsappHref} target="_blank" rel="noreferrer">
-          <WhatsAppIcon />
-          <span>Pedir este look</span>
-        </a>
-      </div>
-      <div className="campaign-band__stage">
-        <video
-          key={heroSrc}
-          ref={heroVideoRef}
-          src={heroSrc ?? undefined}
-          autoPlay
-          loop
-          muted={heroMuted}
-          playsInline
-          className="video-player"
-        />
-        <div className="video-card__badge">
-          <span className="status-dot" />
-          Campaña
-        </div>
-        <VideoChrome
-          playing={heroPlaying}
-          muted={heroMuted}
-          onPlay={() => togglePlay(heroVideoRef, setHeroPlaying)}
-          onMute={() => setHeroMuted((value) => !value)}
-        />
-      </div>
-    </section>
-  ) : null
-
-  const showcaseBlock = showShowcase ? (
-    <section className="lookbook-band" id="vitrina" aria-label="Vitrina en video">
-      <div className="lookbook-band__stage">
-        <video
-          key={showcaseSrc}
-          ref={showcaseVideoRef}
-          src={showcaseSrc ?? undefined}
-          autoPlay
-          loop
-          muted={showcaseMuted}
-          playsInline
-          className="video-player"
-        />
-        <VideoChrome
-          playing={showcasePlaying}
-          muted={showcaseMuted}
-          onPlay={() => togglePlay(showcaseVideoRef, setShowcasePlaying)}
-          onMute={() => setShowcaseMuted((value) => !value)}
-        />
-      </div>
-      <div className="lookbook-band__copy">
-        <span className="hero-split__badge">
-          <SparklesIcon />
-          {videos.showcase.title || "Prendas reales en tienda"}
-        </span>
-        <h2>Así se ven en la vida real</h2>
-        <p>
-          {videos.showcase.description ||
-            "Telas suaves, frescas y resistentes pensadas para el clima y el día a día de los más pequeños."}
-        </p>
-        <p className="lookbook-band__tip">
-          ¿Viste una prenda? Escríbenos y te confirmamos talla y stock al instante.
-        </p>
-        <a
-          className="btn btn--whatsapp"
-          href={`https://wa.me/${store.whatsapp}?text=${encodeURIComponent(
-            `Hola ${store.name}, vi el video de la vitrina y quiero consultar disponibilidad.`,
-          )}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          <WhatsAppIcon />
-          <span>Consultar por WhatsApp</span>
-        </a>
-      </div>
-    </section>
-  ) : null
-
   return (
     <div className="page home-page">
       <section
-        className={`store-hero ${showCoverCopy ? "is-cover" : "is-benefits"}`}
+        className={`store-hero ${isVideoSlide ? "is-video" : currentSlide?.kind === "benefits" ? "is-benefits" : ""
+          }`}
         id="portada"
         onMouseEnter={() => {
           pauseAutoplay.current = true
@@ -230,30 +249,46 @@ export function HomePage() {
           if (delta < -40) goSlide(slideIndex + 1)
         }}
       >
-        {slides.map((slide, index) => (
-          <img
-            key={slide.src}
-            className={`store-hero__media ${slide.kind === "benefits" ? "is-contain" : ""} ${
-              index === slideIndex ? "is-active" : ""
-            }`}
-            src={slide.src}
-            alt={index === slideIndex ? slide.alt : ""}
-            referrerPolicy="no-referrer"
-          />
-        ))}
-        {showCoverCopy ? <div className="store-hero__veil" /> : null}
-        {showCoverCopy ? (
-          <div className="store-hero__copy">
-            <h1>Moda infantil</h1>
-            <p className="store-hero__tagline">Looks suaves que enamoran a primera vista</p>
-            <div className="store-hero__actions">
-              <button type="button" className="btn btn--primary" onClick={scrollToCatalog}>
-                Ver catálogo
-              </button>
-            </div>
-          </div>
-        ) : null}
-
+        {slides.map((slide, index) =>
+          slide.kind === "video" ? (
+            <video
+              key={slide.src}
+              ref={bannerVideoRef}
+              className={`store-hero__media ${index === slideIndex ? "is-active" : ""}`}
+              src={slide.src}
+              autoPlay
+              muted
+              playsInline
+              preload="auto"
+              aria-label={slide.alt}
+              onEnded={() => {
+                if (restartingBanner.current) return
+                const node = bannerVideoRef.current
+                if (pauseAutoplay.current && node) {
+                  restartingBanner.current = true
+                  const onSeeked = () => {
+                    node.removeEventListener("seeked", onSeeked)
+                    restartingBanner.current = false
+                    void node.play().catch(() => undefined)
+                  }
+                  node.addEventListener("seeked", onSeeked)
+                  node.currentTime = 0
+                  return
+                }
+                goSlide(index + 1)
+              }}
+            />
+          ) : (
+            <img
+              key={slide.src}
+              className={`store-hero__media ${slide.kind === "benefits" ? "is-contain" : ""} ${index === slideIndex ? "is-active" : ""
+                }`}
+              src={slide.src}
+              alt={index === slideIndex ? slide.alt : ""}
+              referrerPolicy="no-referrer"
+            />
+          ),
+        )}
         {slides.length > 1 ? (
           <>
             <button
@@ -289,47 +324,209 @@ export function HomePage() {
         ) : null}
       </section>
 
-      <section className="store-benefits" aria-label="Beneficios de compra">
-        <div className="store-benefits__head">
-          <p>Comprar en {store.name}</p>
-          <h2>Beneficios</h2>
-        </div>
-        <ul className="store-benefits__list">
-          <li>
-            <span>Envío gratis</span>
-            <strong>¡Compras desde S/150 envío gratis!</strong>
-          </li>
-          <li>
-            <span>Envío nacional</span>
-            <strong>Cobertura a todo el Perú por Shalom.</strong>
-          </li>
-          <li>
-            <span>Compra segura</span>
-            <strong>Proceso rápido y 100% confiable.</strong>
-          </li>
-        </ul>
-        <p className="store-benefits__store">
-          También visita nuestra tienda física: {store.address || "Jr. Amazonas, Puerto Maldonado"}
+      <div className="campaign-ribbon" role="region" aria-label="Envío nacional">
+        <p>
+          {home.campaignEmphasis ? <strong>{home.campaignEmphasis}</strong> : null} {home.campaignLead}
         </p>
+        <p>{home.campaignDetail}</p>
+      </div>
+
+      <section className="home-promo" aria-label="Promociones">
+        {home.promos.filter((promo) => promo.image).map((promo) => (
+          <Link key={promo.title} className="home-promo__card" to={promo.href || "/"}>
+            <img src={promo.image} alt={promo.title} />
+            <span className="home-promo__overlay">
+              <span className="home-promo__title">{promo.title}</span>
+              <span className="home-promo__btn">{promo.action || "VER TODO"}</span>
+            </span>
+          </Link>
+        ))}
       </section>
 
-      <div id="colecciones" className="home-feed">
-        {catalog.length === 0 ? (
-          <>
-            {campaignBlock}
-            {showcaseBlock}
-          </>
-        ) : (
-          catalog.map((section, index) => (
-            <Fragment key={sections[index].category.id}>
-              {section}
-              {index === 0 ? campaignBlock : null}
-              {index === 1 ? showcaseBlock : null}
-            </Fragment>
-          ))
-        )}
-        {catalog.length === 1 ? showcaseBlock : null}
-      </div>
+      <section className="home-top" aria-label="Lo más top">
+        <h2 className="home-top__title">{home.topTitle}</h2>
+        <div className="home-top__bar">
+          <div className="home-top__tabs" role="tablist" aria-label={home.topTitle}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={topTab === "el"}
+              className={topTab === "el" ? "home-top__tab is-active" : "home-top__tab"}
+              onClick={() => setTopTab("el")}
+            >
+              {home.topForHim}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={topTab === "ella"}
+              className={topTab === "ella" ? "home-top__tab is-active" : "home-top__tab"}
+              onClick={() => setTopTab("ella")}
+            >
+              {home.topForHer}
+            </button>
+          </div>
+          <Link className="home-top__all" to={topTab === "ella" ? "/c/ropa-de-nina" : "/c/ropa-de-nino"}>
+            VER TODO
+          </Link>
+        </div>
+        <ProductCarousel
+          key={topTab}
+          products={
+            sections.find((section) => section.category.slug === (topTab === "ella" ? "ropa-de-nina" : "ropa-de-nino"))
+              ?.products ?? []
+          }
+        />
+      </section>
+
+      <section className="home-brands" aria-label="Marcas destacadas">
+        <h2 className="home-brands__title">{home.brandsTitle}</h2>
+        {(() => {
+          const validBrands = home.brands.filter((brand) => brand.image)
+          if (!validBrands.length) return null
+          const catalogBrands = container.listBrands()
+          const repeatCount = Math.max(1, Math.ceil(8 / validBrands.length))
+          const group = Array.from({ length: repeatCount }, () => validBrands).flat()
+          const durationSec = Math.max(18, group.length * 3.8)
+          return (
+            <div className="home-brands__marquee">
+              <div
+                className="home-brands__track"
+                style={{ animationDuration: `${durationSec}s` }}
+              >
+                {[0, 1].map((copy) => (
+                  <div key={copy} className="home-brands__group" aria-hidden={copy === 1}>
+                    {group.map((brand, index) => {
+                      const fx = brand.focusX ?? 50
+                      const fy = brand.focusY ?? 50
+                      const z = brand.zoom ?? 1
+                      const matched =
+                        catalogBrands.find((item) => item.id === brand.brandId) ??
+                        catalogBrands.find((item) => item.slug === slugify(brand.name))
+                      const targetHref = matched ? `/m/${matched.slug}` : brand.href || "/"
+                      const displayName = matched?.name || brand.name
+                      return (
+                        <Link
+                          key={`${copy}-${index}-${displayName}`}
+                          className="home-brands__item"
+                          to={targetHref}
+                          title={displayName}
+                          tabIndex={copy === 1 ? -1 : 0}
+                        >
+                          <img
+                            src={brand.image}
+                            alt={displayName}
+                            style={{
+                              objectPosition: `${fx}% ${fy}%`,
+                              transform: z > 1 ? `scale(${z})` : undefined,
+                              transformOrigin: `${fx}% ${fy}%`,
+                            }}
+                          />
+                        </Link>
+                      )
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })()}
+      </section>
+
+      <section className="home-collections" aria-label="Colecciones">
+        <h2 className="home-collections__title">{home.collectionsTitle}</h2>
+        <div
+          className="home-collections__slider"
+          onTouchStart={onCollectionTouchStart}
+          onTouchEnd={onCollectionTouchEnd}
+          onClickCapture={onCollectionClick}
+        >
+          <div
+            className="home-collections__track"
+            style={{ transform: `translate3d(-${collectionIndex * 100}%, 0, 0)` }}
+          >
+            {home.collections.filter((item) => item.image).map((item, index) => (
+              <Link
+                key={item.title}
+                className="home-collections__slide"
+                to={item.href || "/"}
+                aria-hidden={index !== collectionIndex}
+                tabIndex={index === collectionIndex ? 0 : -1}
+              >
+                <picture>
+                  <source media="(max-width: 1024px)" srcSet={item.mobileImage || item.image} />
+                  <img src={item.image} alt={item.title} />
+                </picture>
+                <span className="home-collections__overlay">
+                  <span className="home-collections__name">{item.title}</span>
+                  <span className="home-collections__btn">VER TODO</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="home-collections__arrow is-prev"
+            aria-label="Colección anterior"
+            onClick={() => goCollection(collectionIndex - 1)}
+          >
+            <ChevronLeftIcon />
+          </button>
+          <button
+            type="button"
+            className="home-collections__arrow is-next"
+            aria-label="Colección siguiente"
+            onClick={() => goCollection(collectionIndex + 1)}
+          >
+            <ChevronRightIcon />
+          </button>
+          <div className="home-collections__dots" role="tablist" aria-label="Colecciones">
+            {home.collections.filter((item) => item.image).map((item, index) => (
+              <button
+                key={item.title}
+                type="button"
+                role="tab"
+                aria-selected={index === collectionIndex}
+                aria-label={`${index + 1} de ${home.collections.length}`}
+                className={index === collectionIndex ? "home-collections__dot is-active" : "home-collections__dot"}
+                onClick={() => setCollectionIndex(index)}
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <CategoryRow
+        label="Categorías de niña"
+        items={home.girlFigures.filter((item) => item.image).map((item) => ({ name: item.name, href: item.href, src: item.image }))}
+      />
+      <CategoryRow
+        label="Categorías de niño"
+        className="home-cats--next"
+        items={home.boyFigures.filter((item) => item.image).map((item) => ({ name: item.name, href: item.href, src: item.image }))}
+      />
+
+      <section className="home-split" aria-label="Infantil y básicos">
+        {home.splits.filter((banner) => banner.image).map((banner) => (
+          <article key={banner.title} className="home-split__card">
+            <img src={banner.image} alt={banner.title} />
+            <div className="home-split__overlay">
+              <p className="home-split__title">{banner.title}</p>
+              <div className="home-split__actions">
+                {banner.links.map((link) => (
+                  <Link
+                    key={link.label}
+                    className={link.wide ? "home-split__btn is-wide" : "home-split__btn"}
+                    to={link.href || "/"}
+                  >
+                    {link.label}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </article>
+        ))}
+      </section>
 
       <div className={`home-floaters ${cart.isOpen ? "is-hidden" : ""}`}>
         <a
@@ -349,7 +546,7 @@ export function HomePage() {
             type="button"
             className="story-bubble"
             onClick={() => setStoryOpen(true)}
-            aria-label="Ver video en vivo de Daily Store"
+            aria-label="Ver video en vivo de Báez Studio"
           >
             <div className="story-bubble__ring">
               <video
@@ -427,25 +624,3 @@ export function HomePage() {
   )
 }
 
-function VideoChrome({
-  playing,
-  muted,
-  onPlay,
-  onMute,
-}: {
-  playing: boolean
-  muted: boolean
-  onPlay: () => void
-  onMute: () => void
-}) {
-  return (
-    <div className="video-card__controls">
-      <button type="button" className="video-ctrl-btn" onClick={onPlay} aria-label={playing ? "Pausar" : "Reproducir"}>
-        {playing ? <PauseIcon /> : <PlayIcon />}
-      </button>
-      <button type="button" className="video-ctrl-btn" onClick={onMute} aria-label={muted ? "Activar sonido" : "Silenciar"}>
-        {muted ? <VolumeMuteIcon /> : <VolumeIcon />}
-      </button>
-    </div>
-  )
-}

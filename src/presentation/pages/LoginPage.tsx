@@ -5,7 +5,6 @@ import { authErrorMessage } from "../auth/auth-error.ts"
 import { useAuth } from "../auth/auth-context.ts"
 import { container } from "../../infrastructure/composition/container.ts"
 import { GoogleIcon } from "../components/Icons.tsx"
-import loginBackground from "../../assets/login.png"
 
 export function LoginPage() {
   const store = container.getStore()
@@ -84,10 +83,7 @@ export function LoginPage() {
   }
 
   return (
-    <div
-      className="fullscreen-auth"
-      style={{ backgroundImage: `url(${loginBackground})` }}
-    >
+    <div className="fullscreen-auth">
       <div className="fullscreen-auth__backdrop" />
 
       {/* Botón flotante para regresar a la tienda */}

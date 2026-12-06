@@ -30,14 +30,37 @@ export function AdminCategoriesPage() {
   const categories = container.listCategories()
   const products = container.listProducts()
   const [name, setName] = useState("")
+  const [parentId, setParentId] = useState("")
   const [query, setQuery] = useState("")
   const [categoryId, setCategoryId] = useState("all")
   const [view, setView] = useState<CategoryView>(readView)
 
-  const sorted = useMemo(
-    () => [...categories].sort((left, right) => left.order - right.order),
-    [categories],
-  )
+  const sorted = useMemo(() => {
+    const ordered = [...categories].sort((left, right) => left.order - right.order)
+    const ids = new Set(ordered.map((item) => item.id))
+    const roots = ordered.filter((item) => !item.parentId || !ids.has(item.parentId))
+    const result: Category[] = []
+    for (const root of roots) {
+      result.push(root)
+      for (const child of ordered) {
+        if (child.parentId === root.id) result.push(child)
+      }
+    }
+    return result
+  }, [categories])
+
+  const rootCategories = useMemo(() => {
+    const ids = new Set(categories.map((item) => item.id))
+    return [...categories]
+      .filter((item) => !item.parentId || !ids.has(item.parentId))
+      .sort((left, right) => left.order - right.order)
+  }, [categories])
+
+  const categoryById = useMemo(() => new Map(categories.map((item) => [item.id, item])), [categories])
+
+  function childCount(id: string) {
+    return categories.filter((category) => category.parentId === id).length
+  }
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -68,9 +91,12 @@ export function AdminCategoriesPage() {
       await showAdminError("Nombre corto", "Escribe al menos 2 caracteres para la categoría.")
       return
     }
+    const parent = parentId ? categoryById.get(parentId) : null
     const ok = await confirmAdminAction({
-      title: "Nueva categoría",
-      text: `¿Agregar “${trimmed}” al menú de la tienda?`,
+      title: parent ? "Nueva subcategoría" : "Nueva categoría",
+      text: parent
+        ? `¿Agregar “${trimmed}” como subcategoría de “${parent.name}”?`
+        : `¿Agregar “${trimmed}” al menú de la tienda?`,
       confirmText: "Agregar",
       icon: "question",
     })
@@ -81,9 +107,32 @@ export function AdminCategoriesPage() {
         name: trimmed,
         slug: slugify(trimmed),
         order: (sorted.at(-1)?.order ?? 0) + 1,
+        parentId: parent ? parent.id : null,
       })
       setName("")
-      await showAdminSuccess("Categoría creada", "Ya aparece en el menú de la tienda.")
+      setParentId("")
+      await showAdminSuccess(
+        parent ? "Subcategoría creada" : "Categoría creada",
+        parent ? `Ya aparece dentro de ${parent.name}.` : "Ya aparece en el menú de la tienda.",
+      )
+    } catch {
+      await showAdminError("No se pudo guardar", "Revisa las reglas de Firestore e inténtalo de nuevo.")
+    }
+  }
+
+  async function assignParent(category: Category, nextParentId: string) {
+    const resolved = nextParentId || null
+    if ((category.parentId ?? null) === resolved) return
+    if (resolved === category.id) return
+    if (resolved && childCount(category.id) > 0) {
+      await showAdminError(
+        "Tiene subcategorías",
+        `“${category.name}” ya tiene subcategorías asignadas. Quítalas primero para convertirla en subcategoría.`,
+      )
+      return
+    }
+    try {
+      await container.saveCategory({ ...category, parentId: resolved })
     } catch {
       await showAdminError("No se pudo guardar", "Revisa las reglas de Firestore e inténtalo de nuevo.")
     }
@@ -111,6 +160,14 @@ export function AdminCategoriesPage() {
   async function remove(id: string) {
     const current = categories.find((category) => category.id === id)
     if (!current) return
+    const children = childCount(id)
+    if (children > 0) {
+      await showAdminError(
+        "Tiene subcategorías",
+        `“${current.name}” tiene ${children} subcategoría${children === 1 ? "" : "s"}. Reasígnalas o elimínalas antes de borrarla.`,
+      )
+      return
+    }
     const used = productCount(id)
     if (used > 0) {
       await showAdminError(
@@ -152,9 +209,22 @@ export function AdminCategoriesPage() {
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="Nueva categoría, ej. Abrigos"
+            placeholder="Nueva categoría o subcategoría, ej. Abrigos"
           />
         </label>
+        <select
+          className="admin-cats-parent-select"
+          aria-label="Categoría principal"
+          value={parentId}
+          onChange={(event) => setParentId(event.target.value)}
+        >
+          <option value="">Categoría principal</option>
+          {rootCategories.map((root) => (
+            <option key={root.id} value={root.id}>
+              Subcategoría de: {root.name}
+            </option>
+          ))}
+        </select>
         <button className="btn" type="submit">
           Agregar
         </button>
@@ -206,7 +276,11 @@ export function AdminCategoriesPage() {
             <CategoryCard
               key={category.id}
               category={category}
+              parent={category.parentId ? categoryById.get(category.parentId) ?? null : null}
+              childrenTotal={childCount(category.id)}
+              rootOptions={rootCategories.filter((root) => root.id !== category.id)}
               count={productCount(category.id)}
+              onAssignParent={(next) => void assignParent(category, next)}
               onRename={() => void rename(category.id)}
               onRemove={() => void remove(category.id)}
             />
@@ -219,6 +293,7 @@ export function AdminCategoriesPage() {
               <thead>
                 <tr>
                   <th>Categoría</th>
+                  <th>Pertenece a</th>
                   <th>Enlace</th>
                   <th>Productos</th>
                   <th>Acciones</th>
@@ -227,15 +302,47 @@ export function AdminCategoriesPage() {
               <tbody>
                 {visible.map((category) => {
                   const count = productCount(category.id)
+                  const children = childCount(category.id)
+                  const isSub = Boolean(category.parentId && categoryById.has(category.parentId))
                   return (
                     <tr key={category.id}>
                       <td>
-                        <div className="admin-cat-list">
-                          <span className="admin-cat-card__badge">{category.name.slice(0, 1).toUpperCase()}</span>
-                          <strong>{category.name}</strong>
+                        <div className={`admin-cat-list ${isSub ? "is-sub" : ""}`}>
+                          <span className="admin-cat-card__badge">
+                            {isSub ? "↳" : category.name.slice(0, 1).toUpperCase()}
+                          </span>
+                          <div>
+                            <strong>{category.name}</strong>
+                            {children > 0 ? (
+                              <small className="admin-cat-submeta">
+                                {children} subcategoría{children === 1 ? "" : "s"}
+                              </small>
+                            ) : null}
+                          </div>
                         </div>
                       </td>
-                      <td>/{category.slug}</td>
+                      <td>
+                        {children > 0 ? (
+                          <span className="admin-cat-parent-pill">Principal</span>
+                        ) : (
+                          <select
+                            className="admin-cats-parent-select is-compact"
+                            aria-label={`Categoría principal de ${category.name}`}
+                            value={isSub ? (category.parentId ?? "") : ""}
+                            onChange={(event) => void assignParent(category, event.target.value)}
+                          >
+                            <option value="">Principal</option>
+                            {rootCategories
+                              .filter((root) => root.id !== category.id)
+                              .map((root) => (
+                                <option key={root.id} value={root.id}>
+                                  {root.name}
+                                </option>
+                              ))}
+                          </select>
+                        )}
+                      </td>
+                      <td>/c/{category.slug}</td>
                       <td>
                         {count} prenda{count === 1 ? "" : "s"}
                       </td>
@@ -263,26 +370,52 @@ export function AdminCategoriesPage() {
 
 function CategoryCard({
   category,
+  parent,
+  childrenTotal,
+  rootOptions,
   count,
+  onAssignParent,
   onRename,
   onRemove,
 }: {
   category: Category
+  parent: Category | null
+  childrenTotal: number
+  rootOptions: Category[]
   count: number
+  onAssignParent: (parentId: string) => void
   onRename: () => void
   onRemove: () => void
 }) {
   return (
     <article className="admin-cat-card">
       <div className="admin-cat-card__badge" aria-hidden="true">
-        {category.name.slice(0, 1).toUpperCase()}
+        {parent ? "↳" : category.name.slice(0, 1).toUpperCase()}
       </div>
       <div className="admin-cat-card__body">
         <h2>{category.name}</h2>
-        <p>/{category.slug}</p>
+        <p>
+          /c/{category.slug}
+          {parent ? ` · En ${parent.name}` : childrenTotal > 0 ? ` · ${childrenTotal} subcategorías` : ""}
+        </p>
         <strong>
           {count} prenda{count === 1 ? "" : "s"}
         </strong>
+        {childrenTotal === 0 ? (
+          <select
+            className="admin-cats-parent-select is-compact"
+            aria-label={`Categoría principal de ${category.name}`}
+            value={parent?.id ?? ""}
+            onChange={(event) => onAssignParent(event.target.value)}
+          >
+            <option value="">Categoría principal</option>
+            {rootOptions.map((root) => (
+              <option key={root.id} value={root.id}>
+                Subcategoría de: {root.name}
+              </option>
+            ))}
+          </select>
+        ) : null}
       </div>
       <div className="admin-cat-card__actions">
         <button type="button" title="Renombrar" onClick={onRename}>

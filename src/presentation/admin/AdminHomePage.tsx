@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
+import brandLogo from "../../assets/logo.svg"
 import { formatPen } from "../../domain/catalog/money.ts"
 import { summarizePrice } from "../../domain/catalog/pricing.ts"
 import { isLowStock, productStock } from "../../domain/catalog/stock.ts"
@@ -9,10 +10,12 @@ import { useCatalog } from "../catalog/catalog-context.ts"
 
 const SHORTCUTS = [
   { to: "/admin/productos", label: "Productos", hint: "Editar catálogo", icon: "shirt", tone: "pink" },
+  { to: "/admin/marcas", label: "Marcas", hint: "Nombres del catálogo", icon: "badge", tone: "ink" },
   { to: "/admin/inventario", label: "Inventario", hint: "Control de stock", icon: "box", tone: "violet" },
   { to: "/admin/ofertas", label: "Ofertas", hint: "Precios promo", icon: "tag", tone: "gold" },
   { to: "/admin/pedidos", label: "Pedidos", hint: "Seguimiento", icon: "clipboard", tone: "mint" },
   { to: "/admin/videos", label: "Videos", hint: "Portada y reels", icon: "video", tone: "rose" },
+  { to: "/admin/portada", label: "Portada", hint: "Banners y avisos", icon: "image", tone: "ink" },
   { to: "/admin/tienda", label: "Tienda", hint: "Datos públicos", icon: "store", tone: "ink" },
 ] as const
 
@@ -64,9 +67,9 @@ export function AdminHomePage() {
     ...categories.map((category) => products.filter((product) => product.categoryId === category.id).length),
   )
 
-  const firstName = customer?.name?.split(" ")[0] ?? "Daily Store"
+  const firstName = customer?.name?.split(" ")[0] ?? "Báez Studio"
   const initials = (() => {
-    const parts = (customer?.name ?? "Daily Store").trim().split(/\s+/).filter(Boolean)
+    const parts = (customer?.name ?? "Báez Studio").trim().split(/\s+/).filter(Boolean)
     if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
     return firstName.slice(0, 2).toUpperCase()
   })()
@@ -166,7 +169,7 @@ export function AdminHomePage() {
           </div>
         </div>
         <div className="admin-home-hero__brand">
-          <img src={store.logo} alt="" />
+          <img src={brandLogo} alt="Báez Studio" />
           <div className="admin-home-hero__brand-copy">
             <strong>{store.name}</strong>
             <span>Panel de administración</span>
@@ -300,6 +303,12 @@ function HomeGlyph({ name }: { name: string }) {
         <rect x="14" y="14" width="7" height="7" rx="1.2" />
       </>
     ),
+    badge: (
+      <>
+        <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
+        <path d="m9 12 2 2 4-4" />
+      </>
+    ),
     tag: (
       <>
         <path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.41 0l8.59-8.59a1 1 0 0 0 0-1.41Z" />
@@ -330,6 +339,13 @@ function HomeGlyph({ name }: { name: string }) {
       <>
         <rect x="2" y="6" width="14" height="12" rx="2" />
         <path d="m16 10 6-3v10l-6-3z" />
+      </>
+    ),
+    image: (
+      <>
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <circle cx="8.5" cy="8.5" r="1.5" />
+        <path d="m21 15-5-5L5 21" />
       </>
     ),
     store: (

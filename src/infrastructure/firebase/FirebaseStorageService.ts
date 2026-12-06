@@ -9,6 +9,7 @@ import {
 } from "firebase/storage"
 import type { StoreProfile, StoreVideoKey } from "../../domain/catalog/entities.ts"
 import { STORE_VIDEO_KEYS } from "../../domain/catalog/store-media.ts"
+import { compressImageToWebp, normalizeUploadPath } from "../media/compress-image.ts"
 import { firebaseStorage } from "./firebase.ts"
 
 export interface StorageService {
@@ -22,13 +23,21 @@ export interface StorageService {
 
 export class FirebaseStorageService implements StorageService {
   async uploadFile(file: File, path: string): Promise<string> {
-    const storageRef = ref(firebaseStorage, path)
-    const snapshot = await uploadBytes(storageRef, file, metadataFor(file))
+    const prepared = await compressImageToWebp(file)
+    const targetPath = normalizeUploadPath(path, prepared)
+    const storageRef = ref(firebaseStorage, targetPath)
+    const snapshot = await uploadBytes(storageRef, prepared, metadataFor(prepared))
     return await getDownloadURL(snapshot.ref)
   }
 
-  uploadFileWithProgress(file: File, path: string, onProgress: (percent: number) => void): Promise<string> {
-    const task = uploadBytesResumable(ref(firebaseStorage, path), file, metadataFor(file))
+  async uploadFileWithProgress(
+    file: File,
+    path: string,
+    onProgress: (percent: number) => void,
+  ): Promise<string> {
+    const prepared = await compressImageToWebp(file)
+    const targetPath = normalizeUploadPath(path, prepared)
+    const task = uploadBytesResumable(ref(firebaseStorage, targetPath), prepared, metadataFor(prepared))
     return new Promise((resolve, reject) => {
       task.on(
         "state_changed",
@@ -51,10 +60,15 @@ export class FirebaseStorageService implements StorageService {
 
   async fillMissingStoreMedia(store: StoreProfile): Promise<StoreProfile> {
     try {
+      const needsBanner = isMissingOrExternalBanner(store.banner)
+      const needsLogo = isMissingOrExternalBanner(store.logo)
+      const needsVideos = STORE_VIDEO_KEYS.some((key) => store.videos[key].enabled && !store.videos[key].url)
+      if (!needsBanner && !needsLogo && !needsVideos) return store
+
       const [banner, logo, videos] = await Promise.all([
-        this.#latestFileUrl("store", "banner-"),
-        this.#latestFileUrl("store", "logo-"),
-        this.#latestVideoUrls(),
+        needsBanner ? this.#latestFileUrl("store", "banner-") : Promise.resolve(null),
+        needsLogo ? this.#latestFileUrl("store", "logo-") : Promise.resolve(null),
+        needsVideos ? this.#latestVideoUrls() : Promise.resolve({} as Partial<Record<StoreVideoKey, string>>),
       ])
       const nextVideos = { ...store.videos }
       for (const key of STORE_VIDEO_KEYS) {
@@ -64,8 +78,8 @@ export class FirebaseStorageService implements StorageService {
       }
       return {
         ...store,
-        banner: isMissingOrExternalBanner(store.banner) && banner ? banner : store.banner,
-        logo: isMissingOrExternalBanner(store.logo) && logo ? logo : store.logo,
+        banner: needsBanner && banner ? banner : store.banner,
+        logo: needsLogo && logo ? logo : store.logo,
         videos: nextVideos,
       }
     } catch (error) {
@@ -125,7 +139,10 @@ export class FirebaseStorageService implements StorageService {
 
 function metadataFor(file: File) {
   const contentType = file.type.trim()
-  return contentType ? { contentType } : undefined
+  return {
+    ...(contentType ? { contentType } : {}),
+    cacheControl: "public, max-age=31536000, immutable",
+  }
 }
 
 function newestItem(items: StorageReference[]) {

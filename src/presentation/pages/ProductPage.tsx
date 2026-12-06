@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import type { Product } from "../../domain/catalog/entities.ts"
 import { formatPen } from "../../domain/catalog/money.ts"
+import { mediaForSelection } from "../../domain/catalog/option-media.ts"
 import {
   defaultSelection,
   findVariant,
@@ -20,6 +21,7 @@ import { useAuth } from "../auth/auth-context.ts"
 import { useCatalog } from "../catalog/catalog-context.ts"
 import { useCart } from "../cart/cart-context.ts"
 import { ProductCarousel } from "../components/ProductCarousel.tsx"
+import { ProductGallery } from "../components/ProductGallery.tsx"
 
 function ProductDetail({ product }: { product: Product }) {
   const navigate = useNavigate()
@@ -27,9 +29,10 @@ function ProductDetail({ product }: { product: Product }) {
   const cart = useCart()
   const auth = useAuth()
   const [selection, setSelection] = useState(() => defaultSelection(product))
+  const [focus, setFocus] = useState<string | null>(null)
   const [quantity, setQuantity] = useState(1)
-  const [photo, setPhoto] = useState<string | null>(product.image)
-  const [showVideo, setShowVideo] = useState(Boolean(product.video))
+  const [photo, setPhoto] = useState<string | null>(null)
+  const [showVideo, setShowVideo] = useState(false)
   const [notice, setNotice] = useState("")
 
   const related = useMemo(
@@ -42,20 +45,10 @@ function ProductDetail({ product }: { product: Product }) {
     window.scrollTo(0, 0)
   }, [product.name, store.name])
 
-  const thumbs = useMemo(
-    () => [
-      ...new Set(
-        [
-          product.image,
-          ...product.gallery,
-          ...product.variations.flatMap((variation) => variation.options.map((option) => option.image)),
-        ].filter((image): image is string => Boolean(image)),
-      ),
-    ],
-    [product],
-  )
-
+  const pack = mediaForSelection(product, selection, focus)
+  const thumbs = pack.photos
   const categoryName = container.listCategories().find((category) => category.id === product.categoryId)?.name
+  const brandName = container.listBrands().find((brand) => brand.id === product.brandId)?.name
   const variant = findVariant(product, selection)
   const summary = summarizePrice(product)
   const needsChoice = !selectionComplete(product, selection)
@@ -63,14 +56,15 @@ function ProductDetail({ product }: { product: Product }) {
   const price = needsChoice ? summary.amount : selectedUnitPrice(product, selection)
   const compareAt = needsChoice ? null : selectedCompareAt(product, selection)
   const stockLimit = variant?.stock ?? null
-  const activePhoto = photo ?? selectedImage(product, selection)
-  const showingVideo = Boolean(product.video) && showVideo
+  const activePhoto = photo && thumbs.includes(photo) ? photo : pack.image
+  const showingVideo = Boolean(pack.video) && showVideo
   const interest = `https://wa.me/${store.whatsapp}?text=${encodeURIComponent(buildProductInterestMessage(product.name, auth.customer?.name))}`
 
   function choose(name: string, title: string) {
     const next = { ...selection, [name]: title }
     setSelection(next)
-    setPhoto(selectedImage(product, next))
+    setFocus(name)
+    setPhoto(null)
     setShowVideo(false)
     setNotice("")
   }
@@ -84,7 +78,7 @@ function ProductDetail({ product }: { product: Product }) {
       productId: product.id,
       variantId: variant?.id ?? null,
       name: product.name,
-      image: selectedImage(product, selection),
+      image: activePhoto ?? selectedImage(product, selection),
       options: Object.entries(selection).map(([name, title]) => ({ name, title })),
       unitPrice: selectedUnitPrice(product, selection),
       unitCost: product.cost ?? null,
@@ -98,46 +92,20 @@ function ProductDetail({ product }: { product: Product }) {
         Volver
       </button>
       <div className="product__layout">
-        <div className="gallery">
-          <div className="gallery__main">
-            {showingVideo ? (
-              <video src={product.video ?? undefined} controls playsInline preload="metadata" poster={activePhoto ?? undefined} />
-            ) : activePhoto ? (
-              <img src={activePhoto} alt={product.name} />
-            ) : (
-              <span>Daily Store</span>
-            )}
-          </div>
-          {(product.video || thumbs.length > 1) && (
-            <div className="gallery__thumbs">
-              {product.video ? (
-                <button
-                  type="button"
-                  className={`gallery__thumb-video ${showingVideo ? "is-active" : ""}`}
-                  onClick={() => setShowVideo(true)}
-                >
-                  <video src={product.video} muted playsInline preload="metadata" />
-                  <em>Video</em>
-                </button>
-              ) : null}
-              {thumbs.map((image) => (
-                <button
-                  key={image}
-                  type="button"
-                  className={!showingVideo && image === activePhoto ? "is-active" : ""}
-                  onClick={() => {
-                    setShowVideo(false)
-                    setPhoto(image)
-                  }}
-                >
-                  <img src={image} alt="" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <ProductGallery
+          productName={product.name}
+          activePhoto={activePhoto}
+          photos={thumbs}
+          video={pack.video}
+          showingVideo={showingVideo}
+          onSelectPhoto={(image) => {
+            setShowVideo(false)
+            setPhoto(image)
+          }}
+          onSelectVideo={() => setShowVideo(true)}
+        />
         <div className="product__info">
-          {categoryName && <p className="eyebrow">{categoryName}</p>}
+          {brandName ? <p className="eyebrow">{brandName}</p> : categoryName ? <p className="eyebrow">{categoryName}</p> : null}
           <h1>{product.name}</h1>
           {product.code && <p className="code">Cod: {product.code}</p>}
           {product.variations.map((variation) => (

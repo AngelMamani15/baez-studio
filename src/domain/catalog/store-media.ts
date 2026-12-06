@@ -1,4 +1,5 @@
 import type { StoreProfile, StoreVideoKey, StoreVideoSlot, StoreVideos } from "./entities.ts"
+import { normalizeStoreHome } from "./store-home.ts"
 
 export const STORE_VIDEO_KEYS: StoreVideoKey[] = ["hero", "showcase", "story"]
 
@@ -66,6 +67,7 @@ export function normalizeStoreProfile(store: StoreProfile): StoreProfile {
       showcase: { ...defaults.showcase, ...current?.showcase },
       story: { ...defaults.story, ...current?.story },
     },
+    home: normalizeStoreHome(store.home),
   }
 }
 

@@ -1,8 +1,14 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
       return request.auth != null;
+    }
+
+    function isSuperadmin() {
+      return signedIn()
+        && request.auth.token.email == "amamanim@unamad.edu.pe";
     }
 
     function userDoc() {
@@ -15,6 +21,33 @@ service cloud.firestore {
         && userDoc().role in ['administrador', 'desarrollador'];
     }
 
+    function keepsOwnIdentity() {
+      return request.resource.data.role == resource.data.role
+        && request.resource.data.email == resource.data.email;
+    }
+
+    function isOwnCustomerProfile(userId) {
+      return signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == 'cliente';
+    }
+
+    function isCustomerWhatsappOrder() {
+      let data = request.resource.data;
+      return signedIn()
+        && data.channel == 'whatsapp'
+        && data.status == 'nuevo'
+        && data.paymentMode == 'contado'
+        && data.advance == 0
+        && data.customerEmail == request.auth.token.email
+        && data.lines is list
+        && data.lines.size() > 0
+        && data.lines.size() <= 100
+        && data.total is number
+        && data.total >= 0;
+    }
+
     match /catalog_store/{id} {
       allow read: if true;
       allow write: if isStaff();
@@ -25,22 +58,33 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    match /catalog_brands/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
     match /catalog_products/{id} {
       allow read: if true;
       allow write: if isStaff();
     }
 
     match /catalog_orders/{id} {
-      allow create: if signedIn();
+      allow create: if isStaff() || isCustomerWhatsappOrder();
       allow read: if isStaff()
         || (signedIn() && resource.data.customerEmail == request.auth.token.email);
       allow update, delete: if isStaff();
     }
 
-    match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isStaff());
-      allow create: if signedIn() && request.auth.uid == uid;
-      allow update: if signedIn() && (request.auth.uid == uid || isStaff());
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isStaff());
+      allow create: if isOwnCustomerProfile(userId)
+        || (isSuperadmin()
+            && request.auth.uid == userId
+            && request.resource.data.role == 'desarrollador'
+            && request.resource.data.email == request.auth.token.email);
+      allow update: if isStaff()
+        || (isSuperadmin() && request.auth.uid == userId)
+        || (signedIn() && request.auth.uid == userId && keepsOwnIdentity());
       allow delete: if isStaff();
     }
   }

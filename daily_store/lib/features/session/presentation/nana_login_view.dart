@@ -43,18 +43,8 @@ class _NanaLoginViewState extends State<NanaLoginView> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: NanaColors.cream,
-      body: DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFFFB6D5), NanaColors.cream],
-        ),
-      ),
-      child: Stack(
+      body: Stack(
         children: [
-          const Positioned(top: -80, right: -50, child: _GlowBlob(size: 240, opacity: 0.28)),
-          const Positioned(bottom: 40, left: -90, child: _GlowBlob(size: 280, opacity: 0.2)),
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -72,9 +62,9 @@ class _NanaLoginViewState extends State<NanaLoginView> {
                           borderRadius: BorderRadius.circular(36),
                           boxShadow: [
                             BoxShadow(
-                              color: NanaColors.pinkDark.withValues(alpha: 0.22),
-                              blurRadius: 28,
-                              offset: const Offset(0, 12),
+                              color: Colors.black.withValues(alpha: 0.06),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
                             ),
                           ],
                         ),
@@ -83,7 +73,7 @@ class _NanaLoginViewState extends State<NanaLoginView> {
                           child: Image.asset(
                             NanaAssets.logo,
                             fit: BoxFit.cover,
-                            semanticLabel: 'Daily Store',
+                            semanticLabel: 'Báez Studio',
                             errorBuilder: (_, _, _) => const Icon(
                               Icons.storefront_rounded,
                               size: 72,
@@ -94,7 +84,7 @@ class _NanaLoginViewState extends State<NanaLoginView> {
                       ),
                       const SizedBox(height: 18),
                       const Text(
-                        'Daily Store',
+                        'Báez Studio',
                         style: TextStyle(
                           fontSize: 28,
                           fontWeight: FontWeight.w800,
@@ -248,7 +238,6 @@ class _NanaLoginViewState extends State<NanaLoginView> {
           ),
         ],
       ),
-      ),
     );
   }
 
@@ -264,27 +253,6 @@ class _NanaLoginViewState extends State<NanaLoginView> {
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
         borderSide: const BorderSide(color: NanaColors.pink, width: 1.4),
-      ),
-    );
-  }
-}
-
-class _GlowBlob extends StatelessWidget {
-  const _GlowBlob({required this.size, required this.opacity});
-
-  final double size;
-  final double opacity;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: NanaColors.pink.withValues(alpha: opacity),
-        ),
       ),
     );
   }

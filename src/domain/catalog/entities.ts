@@ -1,3 +1,5 @@
+import type { StoreHome } from "./store-home.ts"
+
 export type StoreVideoKey = "hero" | "showcase" | "story"
 
 export type StoreVideoSlot = {
@@ -21,6 +23,7 @@ export type StoreProfile = {
   email: string
   currency: "PEN"
   videos: StoreVideos
+  home: StoreHome
 }
 
 export type Category = {
@@ -28,11 +31,22 @@ export type Category = {
   name: string
   slug: string
   order: number
+  parentId?: string | null
+}
+
+export type Brand = {
+  id: string
+  name: string
+  slug: string
+  logo: string | null
+  order: number
 }
 
 export type ProductOption = {
   title: string
   image: string | null
+  gallery: string[]
+  video: string | null
 }
 
 export type ProductVariation = {
@@ -52,6 +66,8 @@ export type ProductVariant = {
   price: number
   promotionalPrice: number | null
   image: string | null
+  gallery: string[]
+  video: string | null
   stock: number | null
   options: VariantOption[]
 }
@@ -62,6 +78,7 @@ export type Product = {
   description: string | null
   code: string | null
   categoryId: string | null
+  brandId: string | null
   image: string | null
   gallery: string[]
   video: string | null

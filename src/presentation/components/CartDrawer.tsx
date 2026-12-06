@@ -1,5 +1,14 @@
 import { useState } from "react"
 import { useNavigate, useLocation } from "react-router-dom"
+import { Button } from "@/components/ui/button.tsx"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet.tsx"
 import { buildOrderMessage } from "../../domain/ordering/whatsapp-order.ts"
 import { formatPen } from "../../domain/catalog/money.ts"
 import { container } from "../../infrastructure/composition/container.ts"
@@ -49,24 +58,25 @@ export function CartDrawer() {
     }
   }
 
-  return (
-    <div className={`drawer ${cartState.isOpen ? "is-open" : ""}`}>
-      <button className="drawer__backdrop" type="button" aria-label="Cerrar carrito" onClick={cartState.closeCart} />
-      <aside className="drawer__panel" aria-label="Carrito">
-        <header className="drawer__header">
-          <h2>Carrito</h2>
-          <button type="button" onClick={cartState.closeCart} aria-label="Cerrar">
-            ×
-          </button>
-        </header>
+  const isEmpty = cartState.cart.lines.length === 0
 
-        {cartState.cart.lines.length === 0 ? (
+  return (
+    <Sheet open={cartState.isOpen} onOpenChange={(open) => { if (!open) cartState.closeCart() }}>
+      <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-[420px]" aria-label="Carrito">
+        <SheetHeader className="border-b border-border pr-12">
+          <SheetTitle>Carrito</SheetTitle>
+          <SheetDescription>
+            {isEmpty ? "Todavía no hay artículos." : `${cartState.quantity} en tu pedido`}
+          </SheetDescription>
+        </SheetHeader>
+
+        {isEmpty ? (
           <div className="drawer__empty">
             <strong>Carrito vacío</strong>
             <p>Explora el catálogo y agrega artículos a tu carrito.</p>
-            <button type="button" className="btn btn--ghost" onClick={cartState.closeCart}>
+            <Button type="button" variant="outline" onClick={cartState.closeCart}>
               Seguir navegando
-            </button>
+            </Button>
           </div>
         ) : (
           <>
@@ -104,35 +114,44 @@ export function CartDrawer() {
                 onChange={(event) => cartState.setNote(event.target.value)}
               />
             </label>
-            <footer className="drawer__footer">
+            <SheetFooter className="drawer__footer border-t border-border">
               <div>
                 <span>Total</span>
                 <strong>{formatPen(cartState.total)}</strong>
               </div>
               {auth.customer ? (
                 <>
-                  {sendError ? <p className="drawer__login-hint">{sendError}</p> : null}
-                  <button className="btn btn--whatsapp" type="button" onClick={() => void sendOrder()} disabled={sending}>
+                  {sendError ? <p className="drawer__error">{sendError}</p> : null}
+                  <Button
+                    className="w-full bg-[#1faa59] text-white hover:bg-[#188a48]"
+                    type="button"
+                    onClick={() => void sendOrder()}
+                    disabled={sending}
+                  >
                     {sending ? "Registrando pedido…" : "Enviar por WhatsApp"}
-                  </button>
+                  </Button>
                 </>
               ) : (
                 <>
                   <p className="drawer__login-hint">
                     Entra a tu cuenta para enviar el pedido. Así queda registrado en el panel con tu nombre y correo.
                   </p>
-                  <button className="btn btn--whatsapp" type="button" onClick={goToLoginForOrder}>
+                  <Button
+                    className="w-full bg-[#1faa59] text-white hover:bg-[#188a48]"
+                    type="button"
+                    onClick={goToLoginForOrder}
+                  >
                     Entrar para pedir
-                  </button>
+                  </Button>
                 </>
               )}
-              <button type="button" className="btn btn--ghost" onClick={cartState.clear}>
+              <Button type="button" variant="ghost" onClick={cartState.clear}>
                 Vaciar carrito
-              </button>
-            </footer>
+              </Button>
+            </SheetFooter>
           </>
         )}
-      </aside>
-    </div>
+      </SheetContent>
+    </Sheet>
   )
 }

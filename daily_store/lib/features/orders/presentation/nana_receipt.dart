@@ -113,7 +113,7 @@ NanaReceiptTicket receiptFromSale({
   final reserved = paymentMode == 'contraEntrega';
   final paid = reserved ? advance.clamp(0, total).toDouble() : total;
   return NanaReceiptTicket(
-    storeName: store.name.trim().isEmpty ? 'Daily Store' : store.name.trim(),
+    storeName: store.name.trim().isEmpty ? 'Báez Studio' : store.name.trim(),
     storeLogo: store.logo.trim(),
     storeAddress: store.address.trim(),
     storePhone: store.whatsapp.trim().isNotEmpty ? store.whatsapp.trim() : store.phone.trim(),
@@ -144,7 +144,7 @@ NanaReceiptTicket receiptFromOrder(NanaStoreProfile store, NanaOrder order) {
   final reserved = order.status == 'reservado' || order.paymentMode == 'contraEntrega';
   final subtotal = order.lines.fold<double>(0, (acc, line) => acc + line.net);
   return NanaReceiptTicket(
-    storeName: store.name.trim().isEmpty ? 'Daily Store' : store.name.trim(),
+    storeName: store.name.trim().isEmpty ? 'Báez Studio' : store.name.trim(),
     storeLogo: store.logo.trim(),
     storeAddress: store.address.trim(),
     storePhone: store.whatsapp.trim().isNotEmpty ? store.whatsapp.trim() : store.phone.trim(),

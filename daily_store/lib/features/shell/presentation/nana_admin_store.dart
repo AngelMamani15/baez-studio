@@ -220,7 +220,7 @@ class NanaStoreUser {
 
 class NanaStoreProfile {
   const NanaStoreProfile({
-    this.name = 'Daily Store',
+    this.name = 'Báez Studio',
     this.logo = '',
     this.banner = '',
     this.address = '',
@@ -548,7 +548,7 @@ class NanaAdminStore extends ChangeNotifier {
       });
     }
     storeProfile = NanaStoreProfile(
-      name: (data['name'] ?? 'Daily Store').toString(),
+      name: (data['name'] ?? 'Báez Studio').toString(),
       logo: (data['logo'] ?? '').toString(),
       banner: (data['banner'] ?? '').toString(),
       address: (data['address'] ?? '').toString(),

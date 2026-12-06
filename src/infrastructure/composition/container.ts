@@ -16,13 +16,16 @@ import {
   getHomeSections,
   getProductById,
   getStore,
+  listBrandProducts,
   listCategories,
   listCategoryProducts,
   searchCatalog,
 } from "../../application/catalog/browse-catalog.ts"
 import {
+  removeCatalogBrand,
   removeCatalogCategory,
   removeCatalogProduct,
+  saveCatalogBrand,
   saveCatalogCategory,
   saveCatalogProduct,
   saveStoreProfile,
@@ -42,7 +45,7 @@ import {
 import type { ProductSort } from "../../domain/catalog/search.ts"
 import type { NewCartLine } from "../../domain/cart/cart.ts"
 import type { Cart } from "../../domain/cart/cart.ts"
-import type { Category, Product, StoreProfile, StoreVideoKey, StoreVideoSlot } from "../../domain/catalog/entities.ts"
+import type { Brand, Category, Product, StoreProfile, StoreVideoKey, StoreVideoSlot } from "../../domain/catalog/entities.ts"
 import type { StoreUser, UserRole } from "../../domain/auth/entities.ts"
 import type { StoreOrder } from "../../domain/ordering/entities.ts"
 import { FirestoreUserDirectory } from "../auth/FirestoreUserDirectory.ts"
@@ -70,10 +73,15 @@ export const container = {
   subscribeCatalog: (listener: () => void) => catalog.subscribe(listener),
   getStore: () => getStore(catalog),
   listCategories: () => listCategories(catalog),
+  listBrands: () => catalog.listBrands(),
+  getBrandBySlug: (slug: string) =>
+    catalog.listBrands().find((brand) => brand.slug === slug || brand.id === slug) ?? null,
+  listBrandProducts: (brandId: string, sort: ProductSort) =>
+    listBrandProducts(catalog, brandId, sort),
   getCategoryBySlug: (slug: string) => getCategoryBySlug(catalog, slug),
   getHomeSections: () => getHomeSections(catalog, catalog),
   listCategoryProducts: (categoryId: string, sort: ProductSort) =>
-    listCategoryProducts(catalog, categoryId, sort),
+    listCategoryProducts(catalog, catalog, categoryId, sort),
   getProductById: (id: string) => getProductById(catalog, id),
   listProducts: () => catalog.listProducts(),
   searchCatalog: (query: string, sort: ProductSort) => searchCatalog(catalog, query, sort),
@@ -81,6 +89,8 @@ export const container = {
   saveStoreVideo: (key: StoreVideoKey, slot: StoreVideoSlot) => saveStoreVideoSlot(catalog, key, slot),
   saveCategory: (category: Category) => saveCatalogCategory(catalog, category),
   deleteCategory: (id: string) => removeCatalogCategory(catalog, id),
+  saveBrand: (brand: Brand) => saveCatalogBrand(catalog, brand),
+  deleteBrand: (id: string) => removeCatalogBrand(catalog, id),
   saveProduct: (product: Product) => saveCatalogProduct(catalog, catalog, firebaseStorageService, product),
   deleteProduct: (id: string) => removeCatalogProduct(catalog, catalog, firebaseStorageService, id),
   loadCart: () => loadCart(carts),

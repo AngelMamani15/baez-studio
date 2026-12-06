@@ -1,12 +1,12 @@
 export function UserIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="8" r="3.4" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="12" cy="8" r="3" fill="none" stroke="currentColor" strokeWidth="1.5" />
       <path
-        d="M5.4 19.2c1.1-3.2 3.6-4.8 6.6-4.8s5.5 1.6 6.6 4.8"
+        d="M5.2 19.4c.9-3.1 3.4-4.8 6.8-4.8s5.9 1.7 6.8 4.8"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="1.5"
         strokeLinecap="round"
       />
     </svg>
@@ -17,15 +17,19 @@ export function CartIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path
-        d="M6.4 7.2h13.1l-1.3 8.1H8.1L6.4 7.2Z"
+        d="M6.6 8h10.8l-.7 10.4a1 1 0 0 1-1 .8H8.3a1 1 0 0 1-1-.8L6.6 8Z"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="1.5"
         strokeLinejoin="round"
       />
-      <path d="M6.4 7.2 5.2 4.2H3.3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      <circle cx="9.2" cy="19.3" r="1.2" fill="currentColor" />
-      <circle cx="16.8" cy="19.3" r="1.2" fill="currentColor" />
+      <path
+        d="M9.2 8V6.8a2.8 2.8 0 0 1 5.6 0V8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
     </svg>
   )
 }
@@ -102,6 +106,23 @@ export function ChevronRightIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <path d="m9 6 6 6-6 6" />
+    </svg>
+  )
+}
+
+export function MenuIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function SearchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M15.8 15.8 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   )
 }

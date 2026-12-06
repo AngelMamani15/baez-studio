@@ -29,12 +29,28 @@ export function getProductById(products: ProductRepository, id: string): Product
 }
 
 export function listCategoryProducts(
+  categories: CategoryRepository,
   products: ProductRepository,
   categoryId: string,
   sort: ProductSort,
 ): Product[] {
+  const allowed = new Set<string>([categoryId])
+  for (const category of categories.listCategories()) {
+    if (category.parentId === categoryId) allowed.add(category.id)
+  }
   return sortProducts(
-    products.listProducts().filter((product) => product.categoryId === categoryId),
+    products.listProducts().filter((product) => Boolean(product.categoryId && allowed.has(product.categoryId))),
+    sort,
+  )
+}
+
+export function listBrandProducts(
+  products: ProductRepository,
+  brandId: string,
+  sort: ProductSort,
+): Product[] {
+  return sortProducts(
+    products.listProducts().filter((product) => product.brandId === brandId),
     sort,
   )
 }

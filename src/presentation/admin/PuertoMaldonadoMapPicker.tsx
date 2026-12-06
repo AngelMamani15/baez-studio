@@ -63,9 +63,9 @@ export function PuertoMaldonadoMapPicker({
     if (!markerRef.current) {
       markerRef.current = L.circleMarker(point, {
         radius: 11,
-        color: "#ea0f7c",
+        color: "#b11222",
         weight: 3,
-        fillColor: "#f457a5",
+        fillColor: "#e11d2e",
         fillOpacity: 0.95,
       }).addTo(map)
     } else {

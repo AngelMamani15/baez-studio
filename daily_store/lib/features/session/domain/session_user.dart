@@ -13,7 +13,7 @@ class SessionUser {
 
   String get firstName {
     final parts = name.trim().split(RegExp(r'\s+'));
-    return parts.isEmpty ? 'Daily Store' : parts.first;
+    return parts.isEmpty ? 'Báez Studio' : parts.first;
   }
 
   String get initials {

@@ -1,5 +1,15 @@
 import type { ProductVariant, ProductVariation } from "./entities.ts"
 
+export type OptionMedia = {
+  image: string | null
+  gallery: string[]
+  video: string | null
+}
+
+export function emptyOptionMedia(): OptionMedia {
+  return { image: null, gallery: [], video: null }
+}
+
 const SIZE_NAME = /talla|tama[nñ]o|size|medida/i
 const COLOR_NAME = /color|colour|tono/i
 
@@ -52,6 +62,7 @@ export function rebuildVariations(
   colors: string[],
   previous: ProductVariant[] = [],
   defaultStock: number | null = null,
+  optionMedia: Record<string, OptionMedia> = {},
 ): { variations: ProductVariation[]; variants: ProductVariant[] } {
   const cleanSizes = [...new Set(sizes.map((item) => item.trim()).filter(Boolean))]
   const cleanColors = [...new Set(colors.map((item) => item.trim()).filter(Boolean))]
@@ -62,7 +73,12 @@ export function rebuildVariations(
       id: `${productId}-color`,
       name: "Color",
       isPrimary: true,
-      options: cleanColors.map((title) => ({ title, image: null })),
+      options: cleanColors.map((title) => {
+        const cover = cleanSizes.length
+          ? optionMedia[variantOptionKey([{ name: "Color", title }, { name: "Tamaño", title: cleanSizes[0] }])]
+          : optionMedia[`Color:${title}`]
+        return { title, image: cover?.image ?? null, gallery: [], video: null }
+      }),
     })
   }
   if (cleanSizes.length) {
@@ -70,7 +86,12 @@ export function rebuildVariations(
       id: `${productId}-size`,
       name: "Tamaño",
       isPrimary: cleanColors.length === 0,
-      options: cleanSizes.map((title) => ({ title, image: null })),
+      options: cleanSizes.map((title) => {
+        const cover = cleanColors.length
+          ? optionMedia[variantOptionKey([{ name: "Color", title: cleanColors[0] }, { name: "Tamaño", title }])]
+          : optionMedia[`Tamaño:${title}`]
+        return { title, image: cover?.image ?? null, gallery: [], video: null }
+      }),
     })
   }
 
@@ -86,11 +107,16 @@ export function rebuildVariations(
       ]
       if (!options.length) continue
       const matched = previousMatch(previous, options)
+      const key = variantOptionKey(options)
+      const combo = optionMedia[key] ?? (color ? optionMedia[`Color:${color}`] : undefined) ?? (size ? optionMedia[`Tamaño:${size}`] : undefined)
+      const gallery = combo?.gallery?.length ? combo.gallery : (matched?.gallery ?? [])
       variants.push({
         id: matched?.id ?? `${productId}-v-${index}`,
         price: matched?.price ?? price,
         promotionalPrice: matched?.promotionalPrice ?? promotionalPrice,
-        image: matched?.image ?? null,
+        image: combo?.image ?? matched?.image ?? gallery[0] ?? null,
+        gallery,
+        video: combo?.video ?? matched?.video ?? null,
         stock: defaultStock !== null && Number.isFinite(defaultStock) ? defaultStock : (matched?.stock ?? null),
         options,
       })
