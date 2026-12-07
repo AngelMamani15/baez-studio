@@ -10,18 +10,7 @@ type ChatRequestBody = {
   catalogContext?: string
 }
 
-type VercelReq = {
-  method?: string
-  body?: ChatRequestBody | string
-}
-
-type VercelRes = {
-  status: (code: number) => VercelRes
-  json: (data: unknown) => void
-  setHeader: (name: string, value: string) => void
-}
-
-export function buildSystemInstruction(catalogContext: string) {
+function buildSystemInstruction(catalogContext: string) {
   return [
     "Eres el asistente virtual oficial de **Báez Studio**, una tienda de ropa y accesorios en Puerto Maldonado, Perú.",
     "",
@@ -46,74 +35,69 @@ export function buildSystemInstruction(catalogContext: string) {
   ].join("\n")
 }
 
-export async function callGeminiChat(apiKey: string, messages: ChatMessage[], catalogContext: string) {
-  const trimmedHistory = messages
-    .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.text === "string" && m.text.trim())
-    .slice(-12)
-
-  if (trimmedHistory.length === 0) {
-    throw new Error("No hay mensajes para responder.")
-  }
-
-  const contents = trimmedHistory.map((m) => ({
-    role: m.role === "assistant" ? "model" : "user",
-    parts: [{ text: m.text.trim().slice(0, 1200) }],
-  }))
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: buildSystemInstruction(catalogContext.slice(0, 18000)) }],
-      },
-      contents,
-      generationConfig: {
-        temperature: 0.45,
-        maxOutputTokens: 450,
-      },
-    }),
-  })
-
-  if (!response.ok) {
-    const errText = await response.text().catch(() => "")
-    throw new Error(`Gemini error ${response.status}: ${errText.slice(0, 200)}`)
-  }
-
-  const data = (await response.json()) as {
-    candidates?: { content?: { parts?: { text?: string }[] } }[]
-  }
-  const reply = data.candidates?.[0]?.content?.parts
-    ?.map((part) => part.text ?? "")
-    .join("")
-    .trim()
-
-  if (!reply) {
-    throw new Error("Respuesta vacía del asistente.")
-  }
-  return reply
-}
-
-export default async function handler(req: VercelReq, res: VercelRes) {
-  res.setHeader("Cache-Control", "no-store")
-  if (req.method !== "POST") {
-    res.status(405).json({ error: "Método no permitido." })
-    return
-  }
-
+export async function POST(request: Request) {
   const apiKey = process.env.GEMINI_API_KEY?.trim()
   if (!apiKey) {
-    res.status(500).json({ error: "Falta configurar GEMINI_API_KEY en el servidor." })
-    return
+    return Response.json(
+      { error: "Falta configurar GEMINI_API_KEY en Vercel (Environment Variables)." },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
+    )
   }
 
   try {
-    const body: ChatRequestBody = typeof req.body === "string" ? (JSON.parse(req.body) as ChatRequestBody) : (req.body ?? {})
-    const reply = await callGeminiChat(apiKey, body.messages ?? [], body.catalogContext ?? "")
-    res.status(200).json({ reply })
+    const body = (await request.json().catch(() => ({}))) as ChatRequestBody
+    const trimmedHistory = (body.messages ?? [])
+      .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.text === "string" && m.text.trim())
+      .slice(-12)
+
+    if (trimmedHistory.length === 0) {
+      return Response.json({ error: "No hay mensajes para responder." }, { status: 400 })
+    }
+
+    const contents = trimmedHistory.map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.text.trim().slice(0, 1200) }],
+    }))
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: buildSystemInstruction((body.catalogContext ?? "").slice(0, 18000)) }],
+        },
+        contents,
+        generationConfig: {
+          temperature: 0.45,
+          maxOutputTokens: 450,
+        },
+      }),
+    })
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => "")
+      return Response.json(
+        { error: `Gemini error ${response.status}: ${errText.slice(0, 200)}` },
+        { status: 502, headers: { "Cache-Control": "no-store" } },
+      )
+    }
+
+    const data = (await response.json()) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[]
+    }
+    const reply = data.candidates?.[0]?.content?.parts
+      ?.map((part) => part.text ?? "")
+      .join("")
+      .trim()
+
+    if (!reply) {
+      return Response.json({ error: "Respuesta vacía del asistente." }, { status: 502 })
+    }
+
+    return Response.json({ reply }, { status: 200, headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     const message = error instanceof Error ? error.message : "Error al consultar el asistente."
-    res.status(502).json({ error: message })
+    return Response.json({ error: message }, { status: 502, headers: { "Cache-Control": "no-store" } })
   }
 }

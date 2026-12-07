@@ -139,7 +139,8 @@ export function StoreChatbot() {
         ...current,
         { id: nextId("a"), role: "assistant", text: data.reply! },
       ])
-    } catch {
+    } catch (error) {
+      console.error("Chatbot error:", error)
       setMessages((current) => [
         ...current,
         {

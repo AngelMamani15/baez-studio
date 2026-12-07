@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
-import { callGeminiChat } from './api/chat.ts'
+import { callGeminiChat } from './server/gemini-chat.ts'
 
 const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'src').replace(/\\/g, '/')
 
