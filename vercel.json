@@ -18,7 +18,7 @@
       "destination": "https://daily-store-e814f.firebaseapp.com/__/firebase/:path*"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ]

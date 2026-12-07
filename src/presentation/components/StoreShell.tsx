@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input.tsx"
 import { CartDrawer } from "./CartDrawer.tsx"
 import { CategoryIcon } from "./CategoryIcon.tsx"
 import { StoreAnnouncementBar } from "./StoreAnnouncementBar.tsx"
+import { StoreChatbot } from "./StoreChatbot.tsx"
 import {
   BagIcon,
   CartIcon,
@@ -510,6 +511,7 @@ export function StoreShell() {
         </main>
       </div>
       <CartDrawer />
+      <StoreChatbot />
       {cookiesOn && (
         <div className="cookies">
           <p>Guardamos el carrito en este navegador para que puedas seguir tu pedido.</p>
