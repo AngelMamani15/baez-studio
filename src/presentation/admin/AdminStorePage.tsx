@@ -4,6 +4,7 @@ import type { StoreProfile } from "../../domain/catalog/entities.ts"
 import { isInPuertoMaldonado } from "../../domain/catalog/store-location.ts"
 import { normalizeStoreProfile, storeMapLink } from "../../domain/catalog/store-media.ts"
 import { container } from "../../infrastructure/composition/container.ts"
+import { isSupportedImageFile } from "../../infrastructure/media/compress-image.ts"
 import { useCatalog } from "../catalog/catalog-context.ts"
 import { showAdminError } from "./admin-alerts.ts"
 import type { AdminShellContext } from "./AdminLayout.tsx"
@@ -96,7 +97,7 @@ export function AdminStorePage() {
 
   async function upload(key: "logo" | "banner", file: File | undefined) {
     if (!file) return
-    if (!file.type.startsWith("image/")) {
+    if (!isSupportedImageFile(file)) {
       await showAdminError("Archivo inválido", "Sube una imagen (JPG, PNG o WEBP).")
       return
     }

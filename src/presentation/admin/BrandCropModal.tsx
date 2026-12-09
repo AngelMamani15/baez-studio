@@ -231,14 +231,22 @@ async function renderCroppedBrandFile(
   ctx.imageSmoothingQuality = "high"
   ctx.drawImage(image, sx, sy, cropW, cropH, 0, 0, BRAND_CROP_WIDTH, BRAND_CROP_HEIGHT)
 
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (result) => (result ? resolve(result) : reject(new Error("Error al exportar imagen."))),
-      "image/webp",
-      0.9,
-    )
+  let blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((result) => resolve(result), "image/webp", 0.9)
   })
+  let mime = "image/webp"
+  let ext = "webp"
+
+  if (!blob || blob.type !== "image/webp") {
+    blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((result) => resolve(result), "image/jpeg", 0.9)
+    })
+    mime = "image/jpeg"
+    ext = "jpg"
+  }
+
+  if (!blob) throw new Error("Error al exportar imagen.")
 
   const baseName = originalName.replace(/\.[^.]+$/, "") || "marca"
-  return new File([blob], `${baseName}.webp`, { type: "image/webp" })
+  return new File([blob], `${baseName}.${ext}`, { type: mime })
 }

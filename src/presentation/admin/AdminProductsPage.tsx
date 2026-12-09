@@ -41,6 +41,8 @@ export function AdminProductsPage() {
   const [categoryId, setCategoryId] = useState("all")
   const [view, setView] = useState<ProductView>(readView)
   const [page, setPage] = useState(1)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [deletingBulk, setDeletingBulk] = useState(false)
 
   const filtered = useMemo(() => {
     const found = searchProducts(products, query)
@@ -61,6 +63,83 @@ export function AdminProductsPage() {
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
   const from = filtered.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1
   const to = Math.min(currentPage * PAGE_SIZE, filtered.length)
+
+  const existingIds = useMemo(() => new Set(products.map((item) => item.id)), [products])
+  const selectedSet = useMemo(
+    () => new Set(selectedIds.filter((id) => existingIds.has(id))),
+    [selectedIds, existingIds],
+  )
+  const selectedCount = selectedSet.size
+  const allVisibleSelected = visible.length > 0 && visible.every((item) => selectedSet.has(item.id))
+  const allFilteredSelected = filtered.length > 0 && filtered.every((item) => selectedSet.has(item.id))
+
+  function toggleOne(id: string) {
+    setSelectedIds((current) => {
+      const next = new Set(current.filter((item) => existingIds.has(item)))
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return [...next]
+    })
+  }
+
+  function toggleVisiblePage() {
+    setSelectedIds((current) => {
+      const next = new Set(current.filter((item) => existingIds.has(item)))
+      if (allVisibleSelected) {
+        for (const item of visible) next.delete(item.id)
+      } else {
+        for (const item of visible) next.add(item.id)
+      }
+      return [...next]
+    })
+  }
+
+  function toggleAllFiltered() {
+    if (allFilteredSelected) {
+      setSelectedIds([])
+    } else {
+      setSelectedIds(filtered.map((item) => item.id))
+    }
+  }
+
+  async function removeSelected() {
+    const targets = [...selectedSet]
+    if (!targets.length || deletingBulk) return
+    const ok = await confirmAdminAction({
+      title: `Eliminar ${targets.length} producto${targets.length === 1 ? "" : "s"}`,
+      text: `Se quitarán ${targets.length} producto${targets.length === 1 ? "" : "s"} del catálogo y se borrarán sus fotos de Firebase. Esta acción no se puede deshacer.`,
+      confirmText: `Eliminar (${targets.length})`,
+      danger: true,
+    })
+    if (!ok) return
+    setDeletingBulk(true)
+    let deleted = 0
+    let failed = 0
+    try {
+      for (let i = 0; i < targets.length; i += 5) {
+        const chunk = targets.slice(i, i + 5)
+        const results = await Promise.allSettled(chunk.map((id) => container.deleteProduct(id)))
+        for (const result of results) {
+          if (result.status === "fulfilled") deleted += 1
+          else failed += 1
+        }
+      }
+      setSelectedIds([])
+      if (failed === 0) {
+        await showAdminSuccess(
+          `${deleted} producto${deleted === 1 ? "" : "s"} eliminado${deleted === 1 ? "" : "s"}`,
+          "Se quitaron del catálogo y se borraron sus fotos de Firebase.",
+        )
+      } else {
+        await showAdminError(
+          "Eliminación parcial",
+          `Se eliminaron ${deleted} y fallaron ${failed}. Revisa tu conexión e inténtalo de nuevo.`,
+        )
+      }
+    } finally {
+      setDeletingBulk(false)
+    }
+  }
 
   function changeView(next: ProductView) {
     setView(next)
@@ -156,6 +235,59 @@ export function AdminProductsPage() {
         </div>
       </div>
 
+      {filtered.length > 0 && (
+        <div className={`admin-products-bulk ${selectedCount > 0 ? "is-active" : ""}`}>
+          <label className="admin-products-bulk__check">
+            <input
+              type="checkbox"
+              checked={allVisibleSelected}
+              onChange={toggleVisiblePage}
+              disabled={deletingBulk}
+            />
+            <span>
+              {selectedCount > 0
+                ? `${selectedCount} seleccionado${selectedCount === 1 ? "" : "s"}`
+                : "Seleccionar página"}
+            </span>
+          </label>
+          <div className="admin-products-bulk__actions">
+            {filtered.length > visible.length ? (
+              <button
+                type="button"
+                className="btn btn--outline"
+                disabled={deletingBulk}
+                onClick={toggleAllFiltered}
+              >
+                {allFilteredSelected
+                  ? "Desmarcar todo"
+                  : `Seleccionar todos (${filtered.length})`}
+              </button>
+            ) : null}
+            {selectedCount > 0 ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn--outline"
+                  disabled={deletingBulk}
+                  onClick={() => setSelectedIds([])}
+                >
+                  Limpiar
+                </button>
+                <button
+                  type="button"
+                  className="btn admin-products-bulk__danger"
+                  disabled={deletingBulk}
+                  onClick={() => void removeSelected()}
+                >
+                  <Glyph name="trash" />
+                  {deletingBulk ? "Eliminando…" : `Eliminar (${selectedCount})`}
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>
+      )}
+
       {filtered.length === 0 ? (
         <section className="admin-products-empty">
           <Glyph name="shirt" />
@@ -169,6 +301,8 @@ export function AdminProductsPage() {
               key={product.id}
               product={product}
               categoryName={categories.find((item) => item.id === product.categoryId)?.name}
+              selected={selectedSet.has(product.id)}
+              onToggleSelect={() => toggleOne(product.id)}
               onEdit={() => editProduct(product)}
               onRemove={() => void remove(product)}
             />
@@ -180,6 +314,15 @@ export function AdminProductsPage() {
             <table className="admin-table">
               <thead>
                 <tr>
+                  <th className="admin-table__check-col">
+                    <input
+                      type="checkbox"
+                      aria-label="Seleccionar todos los productos de esta página"
+                      checked={allVisibleSelected}
+                      onChange={toggleVisiblePage}
+                      disabled={deletingBulk}
+                    />
+                  </th>
                   <th>Producto</th>
                   <th>Categoría</th>
                   <th>Precio</th>
@@ -194,8 +337,18 @@ export function AdminProductsPage() {
                   const price = summarizePrice(product)
                   const category = categories.find((item) => item.id === product.categoryId)
                   const stock = productStock(product)
+                  const checked = selectedSet.has(product.id)
                   return (
-                    <tr key={product.id}>
+                    <tr key={product.id} className={checked ? "is-selected" : undefined}>
+                      <td className="admin-table__check-col">
+                        <input
+                          type="checkbox"
+                          aria-label={`Seleccionar ${product.name}`}
+                          checked={checked}
+                          onChange={() => toggleOne(product.id)}
+                          disabled={deletingBulk}
+                        />
+                      </td>
                       <td>
                         <div className="admin-product-cell">
                           {product.image ? <img src={product.image} alt="" /> : <span />}
@@ -267,11 +420,15 @@ export function AdminProductsPage() {
 function ProductCard({
   product,
   categoryName,
+  selected,
+  onToggleSelect,
   onEdit,
   onRemove,
 }: {
   product: Product
   categoryName?: string
+  selected: boolean
+  onToggleSelect: () => void
   onEdit: () => void
   onRemove: () => void
 }) {
@@ -279,7 +436,7 @@ function ProductCard({
   const stock = productStock(product)
   return (
     <article
-      className="admin-product-card"
+      className={`admin-product-card ${selected ? "is-selected" : ""}`}
       role="button"
       tabIndex={0}
       onClick={onEdit}
@@ -291,6 +448,18 @@ function ProductCard({
       }}
     >
       <div className="admin-product-card__media">
+        <label
+          className="admin-product-card__check"
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <input
+            type="checkbox"
+            aria-label={`Seleccionar ${product.name}`}
+            checked={selected}
+            onChange={onToggleSelect}
+          />
+        </label>
         {product.image ? <img src={product.image} alt="" /> : <span className="admin-product-card__ph"><Glyph name="shirt" /></span>}
         {product.pin ? <em className="is-pin">Destacado</em> : null}
         {price.offer ? <em>Oferta</em> : null}

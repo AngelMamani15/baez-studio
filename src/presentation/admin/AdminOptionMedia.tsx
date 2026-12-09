@@ -3,9 +3,10 @@ import type { OptionMedia } from "../../domain/catalog/variants.ts"
 import { emptyOptionMedia } from "../../domain/catalog/variants.ts"
 import { variantOptionKey } from "../../domain/catalog/variants.ts"
 import { container } from "../../infrastructure/composition/container.ts"
+import { isSupportedImageFile, sanitizeFileName } from "../../infrastructure/media/compress-image.ts"
 import { showAdminError } from "./admin-alerts.ts"
 
-const MAX_IMAGE_MB = 8
+const MAX_IMAGE_MB = 20
 const MAX_VIDEO_MB = 80
 
 function comboKey(color: string | null, size: string | null) {
@@ -41,9 +42,9 @@ export function AdminOptionMedia({
 
   async function uploadImages(key: string, files: File[], presentation: boolean) {
     if (!files.length) return
-    const images = files.filter((file) => file.type.startsWith("image/"))
+    const images = files.filter(isSupportedImageFile)
     if (!images.length) {
-      await showAdminError("Archivo inválido", "Sube imágenes JPG, PNG o WEBP.")
+      await showAdminError("Archivo inválido", "Sube imágenes JPG, PNG, WEBP o HEIC.")
       return
     }
     if (images.some((file) => file.size > MAX_IMAGE_MB * 1024 * 1024)) {
@@ -56,9 +57,10 @@ export function AdminOptionMedia({
     try {
       const stamp = Date.now()
       const urls = await Promise.all(
-        images.map((file, index) =>
-          container.storage.uploadImage(file, `products/${productId}/variantes/${stamp}-${index}-${file.name}`),
-        ),
+        images.map((file, index) => {
+          const safe = sanitizeFileName(file.name, "foto.jpg")
+          return container.storage.uploadImage(file, `products/${productId}/variantes/${stamp}-${index}-${safe}`)
+        }),
       )
       if (presentation) onChange(key, { ...draft, image: urls[0] ?? draft.image })
       else {
@@ -179,11 +181,11 @@ function MediaFields({
             Subir presentación
             <input
               type="file"
-              accept="image/*"
+              accept="image/*,.heic,.heif"
               onChange={(event) => {
                 const file = event.target.files?.[0]
-                event.target.value = ""
                 if (file) onImages([file], true)
+                event.target.value = ""
               }}
             />
           </label>

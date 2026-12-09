@@ -6622,6 +6622,83 @@ legend { font-weight: 800; margin-bottom: 8px; }
   gap: 10px;
   align-items: stretch;
 }
+.admin-products-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--admin-line, var(--line));
+  background: var(--admin-surface, #fff);
+}
+.admin-products-bulk.is-active {
+  border-color: #e11d2e;
+  background: color-mix(in srgb, #e11d2e 6%, var(--admin-surface, #fff));
+}
+.admin-products-bulk__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.admin-products-bulk__check input,
+.admin-table__check-col input,
+.admin-product-card__check input {
+  width: 18px;
+  height: 18px;
+  accent-color: #e11d2e;
+  cursor: pointer;
+}
+.admin-products-bulk__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.admin-products-bulk__actions .btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.admin-products-bulk__danger {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+.admin-products-bulk__danger:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+.admin-table__check-col {
+  width: 42px;
+  text-align: center;
+}
+.admin-table tbody tr.is-selected {
+  background: color-mix(in srgb, #e11d2e 7%, transparent);
+}
+.admin-product-card.is-selected {
+  outline: 2px solid #e11d2e;
+  outline-offset: -2px;
+}
+.admin-product-card__check {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
 
 .admin-products-search,
 .admin-products-filter {

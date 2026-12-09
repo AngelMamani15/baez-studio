@@ -4,11 +4,12 @@ import type { Category } from "../../domain/catalog/entities.ts"
 import type { StoreHome } from "../../domain/catalog/store-home.ts"
 import { normalizeStoreProfile } from "../../domain/catalog/store-media.ts"
 import { container } from "../../infrastructure/composition/container.ts"
+import { isSupportedImageFile } from "../../infrastructure/media/compress-image.ts"
 import { useCatalog } from "../catalog/catalog-context.ts"
 import { showAdminError } from "./admin-alerts.ts"
 import { BrandCropModal } from "./BrandCropModal.tsx"
 
-const MAX_IMAGE_MB = 8
+const MAX_IMAGE_MB = 20
 const MAX_VIDEO_MB = 40
 
 function liveHome() {
@@ -88,7 +89,7 @@ export function AdminShowcasePage() {
 
   async function upload(file: File | undefined, folder: string, accept: "image" | "video" = "image") {
     if (!file) return null
-    const valid = accept === "video" ? file.type.startsWith("video/") : file.type.startsWith("image/")
+    const valid = accept === "video" ? file.type.startsWith("video/") : isSupportedImageFile(file)
     if (!valid) {
       await showAdminError(
         "Archivo inválido",
@@ -374,8 +375,8 @@ export function AdminShowcasePage() {
                 }}
                 onPick={async (file) => {
                   if (!file) return
-                  if (!file.type.startsWith("image/")) {
-                    await showAdminError("Archivo inválido", "Sube una imagen (JPG, PNG o WEBP).")
+                  if (!isSupportedImageFile(file)) {
+                    await showAdminError("Archivo inválido", "Sube una imagen (JPG, PNG, WEBP o HEIC).")
                     return
                   }
                   if (file.size > MAX_IMAGE_MB * 1024 * 1024) {

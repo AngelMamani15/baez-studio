@@ -1,11 +1,37 @@
 const SKIP_TYPES = new Set(["image/svg+xml", "image/gif"])
 const ALREADY_SMALL_WEBP_BYTES = 250 * 1024
+const IMAGE_EXT_PATTERN = /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i
+
+export function isSupportedImageFile(file: File): boolean {
+  if (file.type && file.type.startsWith("image/")) return true
+  return IMAGE_EXT_PATTERN.test(file.name)
+}
+
+export function sanitizeFileName(name: string, fallback = "archivo") {
+  const cleaned = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\w.-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 80)
+  return cleaned || fallback
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob((result) => resolve(result), mimeType, quality)
+    } catch {
+      resolve(null)
+    }
+  })
+}
 
 export async function compressImageToWebp(
   file: File,
   options: { maxDimension?: number; quality?: number } = {},
 ): Promise<File> {
-  if (!file.type.startsWith("image/") || SKIP_TYPES.has(file.type)) {
+  if (!isSupportedImageFile(file) || SKIP_TYPES.has(file.type)) {
     return file
   }
   if (file.type === "image/webp" && file.size <= ALREADY_SMALL_WEBP_BYTES) {
@@ -14,6 +40,7 @@ export async function compressImageToWebp(
 
   const maxDimension = options.maxDimension ?? 1600
   const quality = options.quality ?? 0.84
+  const isHeic = /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name)
 
   try {
     const { width, height, draw, release } = await loadDrawableImage(file)
@@ -33,14 +60,34 @@ export async function compressImageToWebp(
       ctx.imageSmoothingQuality = "high"
       draw(ctx, targetWidth, targetHeight)
 
-      const blob = await new Promise<Blob | null>((resolve) => {
-        canvas.toBlob((result) => resolve(result), "image/webp", quality)
-      })
-      if (!blob || blob.type !== "image/webp") return file
-      if (scale === 1 && blob.size >= file.size) return file
+      // Prefer WebP; on iOS Safari (where canvas.toBlob('image/webp') falls back to PNG), encode as JPEG
+      let blob = await canvasToBlob(canvas, "image/webp", quality)
+      let targetMime = "image/webp"
+      let targetExt = "webp"
 
-      const baseName = file.name.replace(/\.[^.]+$/, "") || "imagen"
-      return new File([blob], `${baseName}.webp`, { type: "image/webp" })
+      if (!blob || blob.type !== "image/webp") {
+        // Fill white background before JPEG encoding in case source had transparency
+        const jpegCanvas = document.createElement("canvas")
+        jpegCanvas.width = targetWidth
+        jpegCanvas.height = targetHeight
+        const jpegCtx = jpegCanvas.getContext("2d")
+        if (jpegCtx) {
+          jpegCtx.fillStyle = "#ffffff"
+          jpegCtx.fillRect(0, 0, targetWidth, targetHeight)
+          jpegCtx.drawImage(canvas, 0, 0)
+          blob = await canvasToBlob(jpegCanvas, "image/jpeg", 0.86)
+        } else {
+          blob = await canvasToBlob(canvas, "image/jpeg", 0.86)
+        }
+        targetMime = "image/jpeg"
+        targetExt = "jpg"
+      }
+
+      if (!blob) return file
+      if (!isHeic && scale === 1 && blob.size >= file.size) return file
+
+      const baseName = sanitizeFileName(file.name.replace(/\.[^.]+$/, ""), "imagen")
+      return new File([blob], `${baseName}.${targetExt}`, { type: targetMime })
     } finally {
       release()
     }
@@ -50,11 +97,15 @@ export async function compressImageToWebp(
 }
 
 export function normalizeUploadPath(path: string, file: File): string {
-  if (file.type !== "image/webp") return path
-  if (/\.(png|jpe?g|bmp|tiff?)$/i.test(path)) {
-    return path.replace(/\.(png|jpe?g|bmp|tiff?)$/i, ".webp")
+  const parts = path.split("/")
+  const rawName = parts.pop() ?? "archivo"
+  let safe = sanitizeFileName(rawName, "archivo")
+  if (file.type === "image/webp" && /\.(png|jpe?g|bmp|tiff?|heic|heif)$/i.test(safe)) {
+    safe = safe.replace(/\.(png|jpe?g|bmp|tiff?|heic|heif)$/i, ".webp")
+  } else if (file.type === "image/jpeg" && /\.(png|bmp|tiff?|heic|heif)$/i.test(safe)) {
+    safe = safe.replace(/\.(png|bmp|tiff?|heic|heif)$/i, ".jpg")
   }
-  return path
+  return [...parts, safe].join("/")
 }
 
 async function loadDrawableImage(file: File): Promise<{
@@ -64,33 +115,35 @@ async function loadDrawableImage(file: File): Promise<{
   release: () => void
 }> {
   if (typeof createImageBitmap === "function") {
-    const bitmap = await createImageBitmap(file)
-    return {
-      width: bitmap.width,
-      height: bitmap.height,
-      draw: (ctx, w, h) => ctx.drawImage(bitmap, 0, 0, w, h),
-      release: () => bitmap.close(),
+    try {
+      const bitmap = await createImageBitmap(file)
+      return {
+        width: bitmap.width,
+        height: bitmap.height,
+        draw: (ctx, w, h) => ctx.drawImage(bitmap, 0, 0, w, h),
+        release: () => bitmap.close(),
+      }
+    } catch {
+      // Fallback to HTMLImageElement (handles iOS Safari edge cases with HEIC/EXIF)
     }
   }
 
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => (typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("read failed")))
-    reader.onerror = () => reject(reader.error ?? new Error("read failed"))
-    reader.readAsDataURL(file)
-  })
-
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const element = new Image()
-    element.onload = () => resolve(element)
-    element.onerror = () => reject(new Error("image load failed"))
-    element.src = dataUrl
-  })
-
-  return {
-    width: img.naturalWidth,
-    height: img.naturalHeight,
-    draw: (ctx, w, h) => ctx.drawImage(img, 0, 0, w, h),
-    release: () => undefined,
+  const objectUrl = URL.createObjectURL(file)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image()
+      element.onload = () => resolve(element)
+      element.onerror = () => reject(new Error("image load failed"))
+      element.src = objectUrl
+    })
+    return {
+      width: img.naturalWidth,
+      height: img.naturalHeight,
+      draw: (ctx, w, h) => ctx.drawImage(img, 0, 0, w, h),
+      release: () => URL.revokeObjectURL(objectUrl),
+    }
+  } catch (err) {
+    URL.revokeObjectURL(objectUrl)
+    throw err
   }
 }
